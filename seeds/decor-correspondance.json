@@ -1,0 +1,7 @@
+{
+  "_comment": "Carte du jeu (carte.id) -> n° de carte du projet RPG Maker (data/MapXXX.json). Établi le 28/11/2026 en comparant les fonds du jeu au rendu approximatif des tuiles (couleur moyenne par case), confirmé par les collisions pour la 6. Projet source : ~/Documents/RPGMV/Project1 (MV) — PAS le projet MZ : mêmes cartes et drapeaux, mais ses planches RTP portent les mêmes noms avec un AUTRE dessin (rendu faux : arbres en fenêtres, eau claire). Avec MV, le rendu de la carte 30 est identique au pixel près au fond historique. Voir docs/MAPMAKER_TUILES_PLAN.md.",
+  "1": 1, "2": 3, "3": 4, "4": 5, "5": 6, "6": 7, "7": 8, "8": 9, "9": 10, "10": 11,
+  "11": 12, "12": 13, "13": 14, "14": 15, "15": 16, "16": 2, "17": 23, "18": 21, "19": 20, "20": 17,
+  "21": 19, "22": 33, "23": 32, "24": 31, "25": 29, "26": 30, "27": 28, "28": 34, "29": 35, "30": 36,
+  "31": 27, "32": 26, "33": 25, "34": 24, "35": 37, "36": 38, "37": 39, "38": 40
+}
