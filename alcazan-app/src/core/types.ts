@@ -32,6 +32,9 @@ export type JoueurMinimal = {
   iconeAlignement?: string | null;
   idAlignement?: number | null;
   nomGuilde?: string | null;
+  tenue?: string | null;
+  titre?: string | null;
+  pacte?: number | string;
 };
 
 /** Une case de la grille, telle que `POST /api/map/cases/data` la renvoie. */
@@ -56,6 +59,9 @@ export type CaseCarte = {
   iconeAlignement: string | null;
   nomGuilde: string | null;
   enLigne: number | string;
+  tenue?: string | null;
+  titre?: string | null;
+  pacte?: number | string;
 
   // contenu
   hasMonstre: number | null;
@@ -105,7 +111,8 @@ export type EtatInteraction = {
 
 export type DonneesCarte = {
   cases: CaseCarte[];
-  mapInfo: { carteId: number; nom: string; isInstance: boolean };
+  /** `fondVersion` : `carte.fond_version`, 0 tant que le fond n'a pas été redéposé. */
+  mapInfo: { carteId: number; nom: string; isInstance: boolean; fondVersion?: number };
   mapId: number;
   instanceId: number | null;
   portesDonjon: Record<string, unknown>;
@@ -194,6 +201,9 @@ export type Buff = {
  * rechargement. D'où l'optionnalité assumée ci-dessous ET les accès défensifs côté appelant.
  */
 export type ResultatAttaque = {
+  critique?: boolean;
+  tauxCritique?: number;
+  soin?: number;
   damage?: number;
   experience?: number;
   newExperience?: number;

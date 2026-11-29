@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import * as echangeApi from '@/src/core/api/echange';
 import * as profilApi from '@/src/core/api/profil';
+import * as succesApi from '@/src/core/api/succes';
 import * as usersApi from '@/src/core/api/users';
 import {
   LIBELLE_CARACTERISTIQUE,
@@ -34,6 +35,7 @@ type Profil = {
   nomGuilde?: string | null;
   nomClasse?: string | null;
   niveau?: number | null;
+  titre?: string | null;
 };
 
 const majuscule = (texte?: string | null) =>
@@ -68,6 +70,8 @@ export default function ProfilJoueurScreen() {
   const [introuvable, setIntrouvable] = useState(false);
   const [selection, setSelection] = useState<ItemNormalise | null>(null);
   const [envoi, setEnvoi] = useState(false);
+  // Exploits que le joueur a choisi de montrer : un ornement, jamais un motif d'échec.
+  const [exploits, setExploits] = useState<{ palierCode: string; libelle: string }[]>([]);
 
   useEffect(() => {
     let annule = false;
@@ -82,6 +86,10 @@ export default function ProfilJoueurScreen() {
         setProfil(fiche);
         const portes = await profilApi.getEquipementEquipeJoueur(fiche.idJoueur);
         if (!annule) setEquipes(Array.isArray(portes) ? portes : []);
+        succesApi
+          .vitrine(fiche.idJoueur)
+          .then((vitrine) => !annule && setExploits(vitrine.exploits))
+          .catch(() => undefined);
       } catch {
         if (!annule) setIntrouvable(true);
       }
@@ -173,10 +181,17 @@ export default function ProfilJoueurScreen() {
           </View>
 
           <View style={styles.fiche}>
+            {!!profil.titre && <Ligne label="Titre" valeur={profil.titre} />}
             <Ligne label="Classe" valeur={majuscule(profil.nomClasse) || '—'} />
             <Ligne label="Guilde" valeur={profil.nomGuilde || 'Aucune'} />
             <Ligne label="Alignement" valeur={profil.nomAlignement || 'Aucun'} />
           </View>
+
+          {exploits.map((exploit) => (
+            <Text key={exploit.palierCode} style={styles.exploit} numberOfLines={1}>
+              ★ {exploit.libelle}
+            </Text>
+          ))}
 
           {!cEstMoi && (
             <View style={styles.actions}>
@@ -334,6 +349,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textSoft,
   },
+  exploit: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.gold },
   actions: { gap: spacing.xs },
   motif: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint, textAlign: 'center' },
 

@@ -1,4 +1,5 @@
 import http from '../http';
+import { posterUneFois } from '../requete';
 import type {
   Buff,
   Consommable,
@@ -59,17 +60,17 @@ export const getStats = () =>
     .then((r) => r.data);
 
 export const applyAttaqueToPlayer = (targetId: number, spellId: number) =>
-  http.post<ResultatAttaque>('joueur/attack/joueur', { targetId, spellId }).then((r) => r.data);
+  posterUneFois<ResultatAttaque>('joueur/attack/joueur', { targetId, spellId });
 
 export const applyAttaqueToMonster = (targetId: number, spellId: number) =>
-  http.post<ResultatAttaque>('joueur/attack/monster', { targetId, spellId }).then((r) => r.data);
+  posterUneFois<ResultatAttaque>('joueur/attack/monster', { targetId, spellId });
 
 export const applyAttaqueToBoss = (targetId: number, spellId: number) =>
-  http.post<ResultatAttaque>('joueur/attack/boss', { targetId, spellId }).then((r) => r.data);
+  posterUneFois<ResultatAttaque>('joueur/attack/boss', { targetId, spellId });
 
 export const applySpellAutoFocused = (spellId: number) =>
   http
-    .post<{ message?: string; life?: number }>('joueur/spell/self', { spellId })
+    .post<{ message?: string; life?: number; pa?: number }>('joueur/spell/self', { spellId })
     .then((r) => r.data);
 
 export const updatePosition = (mapId: number, abscisse: number, ordonnee: number) =>

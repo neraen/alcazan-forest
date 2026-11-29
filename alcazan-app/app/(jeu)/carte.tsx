@@ -16,6 +16,7 @@ import {
 } from '@/src/core/store/actions';
 import type { CaseCarte, EtatInteraction, JoueurMinimal } from '@/src/core/types';
 import EchangeBandeau from '@/src/game/echange/EchangeBandeau';
+import CombatFeedback from '@/src/game/hud/CombatFeedback';
 import ActionBar from '@/src/game/hud/ActionBar';
 import CroixDirectionnelle from '@/src/game/hud/CroixDirectionnelle';
 import MenuDrawer from '@/src/game/hud/MenuDrawer';
@@ -218,6 +219,7 @@ export default function CarteScreen() {
       <MapCanvas
         cases={etat.cases}
         mapId={etat.mapId}
+        fondVersion={etat.fondVersion}
         abscisseJoueur={etat.abscisseJoueur}
         ordonneeJoueur={etat.ordonneeJoueur}
         casesAccessibles={etat.casesAccessibles}
@@ -306,6 +308,8 @@ export default function CarteScreen() {
         pointerEvents="box-none">
         <EchangeBandeau />
       </View>
+
+      <CombatFeedback />
 
       {menuOuvert && <MenuDrawer zone={etat.nom} onClose={() => setMenuOuvert(false)} />}
 

@@ -35,8 +35,15 @@ export default function ConnexionScreen() {
       setErreur('');
       // Pas de navigation ici : la garde de `app/_layout` redirige dès que le token est
       // posé. Deux redirections concurrentes feraient clignoter l'écran.
-    } catch {
-      setErreur('Combinaison email / mot de passe invalide ou email inexistant.');
+    } catch (error) {
+      // 429 : trop d'essais. Le serveur dit combien de temps attendre.
+      const reponse = (error as { response?: { status?: number; data?: { message?: string } } })
+        .response;
+      setErreur(
+        reponse?.status === 429 && reponse.data?.message
+          ? reponse.data.message
+          : 'Combinaison email / mot de passe invalide.',
+      );
     } finally {
       setEnCours(false);
     }
@@ -114,6 +121,9 @@ export default function ConnexionScreen() {
 
             <Link href="/inscription" style={styles.lien}>
               <Text style={styles.lienLabel}>Créer un personnage</Text>
+            </Link>
+            <Link href="/mot-de-passe-oublie" style={styles.lien}>
+              <Text style={styles.lienLabel}>Mot de passe oublié ?</Text>
             </Link>
           </Panel>
         </ScrollView>

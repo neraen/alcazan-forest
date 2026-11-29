@@ -47,7 +47,9 @@ donc **au bundle webpack, depuis `src/img/`**. Un bundler Metro ne sait pas fair
 Deux régimes, et c'est la nature de l'image qui tranche :
 
 - **Les fonds de carte sont embarqués.** Les 38 PNG sont déjà dans
-  `alcazan-app/assets/images/maps/` — vérifié identiques à `src/img/map/` (même md5, mêmes
+  `alcazan-app/assets/images/maps/` — vérifié identiques à `src/img/map/` (déplacés le
+  28/11/2026 dans `public/img/map/` ; depuis, `fondDeCarte(id, fondVersion)` passe par le
+  réseau dès que `carte.fond_version` ≠ 0, cf. DOCUMENTATION §43) (même md5, mêmes
   ids). Un registre `mapBackgrounds.ts` les expose par id. C'est le bon choix pour eux :
   ils pèsent 21 Mo, ne changent jamais en cours de partie, et un fond manquant rendrait la
   carte injouable. Une **nouvelle** carte créée par le MapMaker exige en revanche une
@@ -434,6 +436,20 @@ case), objectifs chiffrés, récompenses, paroles du PNJ. Aucune règle côté c
 (`core/domain/quetes.ts` ne choisit que les mots). Entrée « Quêtes » du menu ☰, qui passe à
 **4 colonnes de 84 pt** : dix tuiles en 3 colonnes faisaient une 4e rangée qui repoussait la
 déconnexion sous le bord de l'écran.
+
+### Progression, banque et bastion (25/11/2026)
+
+- `app/(jeu)/exploits.tsx` : rail de rayons + fiches, second onglet reliques et souvenirs. Toucher une
+  fiche la déplie ; les paliers à réclamer restent visibles repliés.
+- `game/banque/Comptoir.tsx`, partagé par `app/(jeu)/banque.tsx` et le dialogue d'Octave : gestes à
+  gauche et en haut, contrat et mouvements à droite. Soldes en chaîne (`orLisible`), pas de `Number()`.
+- `game/guilde/Bastion.tsx`, onglet de la guilde : le lieu à gauche, ce que je peux faire à droite.
+- `game/hotel/PrixObserves.tsx` : sous le lot touché (Acheter), sous le bouton de mise en vente (Vendre).
+- `core/requete.ts` (`posterUneFois`) : les quatre attaques, la banque, les dons, les bons, les reliques.
+- `EchangeHost` affiche aussi les nouvelles de progression du flux Mercure ; les trois écrans relisent
+  leur état au retour au premier plan.
+- Icônes du menu en PNG (`img/icons/crown.png`, `coin.png`) : pas de SVG distant dans l'app.
+- Écart assumé : pas de panneau permanent des objectifs suivis, il prendrait la carte.
 
 ### Pièges rencontrés pendant le portage (à ne pas redécouvrir)
 

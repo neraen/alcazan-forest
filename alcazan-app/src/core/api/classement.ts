@@ -13,6 +13,8 @@ export type CategorieClassement = {
   intitule: string;
   format: 'entier' | 'or' | string;
   cible: 'joueur' | 'guilde' | string;
+  /** Ce que la catégorie compte exactement (la richesse inclut le compte en banque). */
+  definition?: string | null;
 };
 
 export type LigneClassement = {

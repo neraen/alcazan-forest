@@ -21,6 +21,8 @@ export type OccupantJoueur = {
   nomAlignement?: string | null;
   iconeAlignement?: string | null;
   enLigne: number | string;
+  tenue?: string | null;
+  pacte?: number | string;
   estMoi: boolean;
 };
 
@@ -83,7 +85,7 @@ function CaseTile({
           style={styles.remplir}>
           {joueur.estMoi ? anneau('moi') : ciblee ? anneau('cible') : null}
           <Image
-            source={{ uri: spriteJoueur(joueur.nomClasse, joueur.sexe) }}
+            source={{ uri: spriteJoueur(joueur.nomClasse, joueur.sexe, joueur.tenue) }}
             style={styles.sprite}
             contentFit="contain"
           />
@@ -120,7 +122,9 @@ function CaseTile({
                   ciblee && styles.etiquetteCiblee,
                 ]}
                 pointerEvents="none">
-                <Text style={styles.etiquetteNom} numberOfLines={1}>
+                <Text
+                  style={[styles.etiquetteNom, Number(joueur.pacte) === 1 && styles.etiquettePacte]}
+                  numberOfLines={1}>
                   {joueur.pseudo}
                 </Text>
               </View>
@@ -303,6 +307,7 @@ const styles = StyleSheet.create({
     lineHeight: 10,
     color: colors.text,
   },
+  etiquettePacte: { color: colors.level },
   iconeAlignement: { width: 10, height: 10 },
   presence: {
     width: 7,

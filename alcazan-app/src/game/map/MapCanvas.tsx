@@ -67,6 +67,7 @@ function borner(
 export default function MapCanvas({
   cases,
   mapId,
+  fondVersion,
   abscisseJoueur,
   ordonneeJoueur,
   casesAccessibles,
@@ -86,6 +87,7 @@ export default function MapCanvas({
 }: {
   cases: CaseCarte[];
   mapId: number;
+  fondVersion: number;
   abscisseJoueur: number;
   ordonneeJoueur: number;
   casesAccessibles: number[];
@@ -327,6 +329,8 @@ export default function MapCanvas({
           niveau: user.niveau,
           nomAlignement: user.nomAlignement,
           iconeAlignement: user.iconeAlignement,
+          tenue: user.tenue,
+          pacte: user.pacte,
           // Tautologie : c'est cet appareil qui affiche la page.
           enLigne: 1,
           estMoi: true,
@@ -343,6 +347,8 @@ export default function MapCanvas({
           niveau: c.niveau,
           nomAlignement: c.nomAlignement,
           iconeAlignement: c.iconeAlignement,
+          tenue: c.tenue,
+          pacte: c.pacte,
           enLigne: c.enLigne,
           estMoi: false,
         };
@@ -375,7 +381,7 @@ export default function MapCanvas({
             styleCamera,
           ]}>
           <Image
-            source={fondDeCarte(mapId)}
+            source={fondDeCarte(mapId, fondVersion)}
             style={StyleSheet.absoluteFill}
             contentFit="fill"
             transition={150}

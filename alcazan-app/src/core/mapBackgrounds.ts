@@ -3,16 +3,16 @@ import { mediaUrl } from './media';
 /**
  * Fonds de carte, par id de carte.
  *
- * Metro ne sait pas faire un `require()` DYNAMIQUE : le web peut écrire
- * `require("../img/map/" + mapId + ".png")`, pas nous. D'où cette table statique, générée
- * depuis `assets/images/maps/` (fichiers identiques à `alcazan-front-prod/src/img/map`,
- * même md5).
+ * Metro ne sait pas faire un `require()` DYNAMIQUE : le web peut construire une URL, pas
+ * nous. D'où cette table statique, générée depuis `assets/images/maps/` (fichiers
+ * identiques aux fonds de la release : `alcazan-front-prod/public/img/map`, même md5).
  *
- * Les embarquer plutôt que les servir en HTTP est un choix : 21 Mo qui ne changent jamais
- * en cours de partie, et un fond manquant rendrait la carte injouable. Le prix, c'est
- * qu'une carte créée par le MapMaker APRÈS la release n'est pas dans cette table — d'où le
- * repli réseau, qui suppose que le PNG ait aussi été déposé dans
- * `alcazan-front-prod/public/img/map/`.
+ * Les embarquer plutôt que les servir en HTTP est un choix : 21 Mo qui ne changent presque
+ * jamais, et un fond manquant rendrait la carte injouable. Mais depuis le 28/11/2026 l'admin
+ * peut redéposer un fond sans release (`carte.fond_version`, incrémentée à chaque dépôt) :
+ * dès que la version serveur n'est plus celle embarquée (0), on passe par le réseau — sinon
+ * une carte repeinte resterait l'ancienne jusqu'à la release suivante. Même repli pour une
+ * carte créée après la release.
  */
 const FONDS: Record<number, number> = {
   1: require('../../assets/images/maps/1.png'),
@@ -55,8 +55,14 @@ const FONDS: Record<number, number> = {
   38: require('../../assets/images/maps/38.png'),
 };
 
-export function fondDeCarte(mapId: number) {
-  return FONDS[mapId] ?? { uri: mediaUrl(`/img/map/${mapId}.png`) };
+/** Version des fonds embarqués : ceux de la release, jamais redéposés depuis. */
+const VERSION_EMBARQUEE = 0;
+
+export function fondDeCarte(mapId: number, fondVersion = VERSION_EMBARQUEE) {
+  if (fondVersion === VERSION_EMBARQUEE && FONDS[mapId] !== undefined) {
+    return FONDS[mapId];
+  }
+  return { uri: mediaUrl(`/img/map/${mapId}.png?v=${fondVersion}`) };
 }
 
 export function fondEmbarque(mapId: number): boolean {

@@ -105,6 +105,7 @@ export default function ClassementScreen() {
         </ScrollView>
 
         <View style={styles.principal}>
+          {!!tableau?.definition && <Text style={styles.definition}>{tableau.definition}</Text>}
           <View style={styles.entete}>
             <Text style={[styles.colonne, styles.colRang]}>Rang</Text>
             <Text style={[styles.colonne, styles.colNom]}>{guildes ? 'Guilde' : 'Joueur'}</Text>
@@ -168,6 +169,13 @@ const styles = StyleSheet.create({
   // `flexGrow: 0` : un ScrollView grandit par défaut et prendrait la moitié de l'écran.
   rail: { flexGrow: 0, width: 218, borderRightWidth: 1, borderRightColor: colors.goldDivider },
   railContenu: { padding: spacing.md, gap: spacing.xs + 2 },
+  definition: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    fontFamily: fonts.body,
+    fontSize: 11,
+    color: colors.textFaint,
+  },
   note: {
     fontFamily: fonts.body,
     fontSize: 11,

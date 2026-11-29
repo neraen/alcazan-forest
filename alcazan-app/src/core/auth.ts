@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { jwtDecode } from 'jwt-decode';
 import axios from 'axios';
 
-import { LOGIN_API, USER_API } from './config';
+import { API_URL, LOGIN_API, USER_API } from './config';
 import { setAuthToken } from './http';
 
 /**
@@ -78,11 +78,23 @@ export async function register(user: {
   email: string;
   password: string;
   passwordConfirm: string;
+  /** AAAA-MM-JJ. */
+  dateNaissance: string;
 }): Promise<void> {
   await axios.post(USER_API, user, {
     headers: { 'Content-Type': 'application/json' },
     timeout: 15000,
   });
+}
+
+/** Demande un lien de réinitialisation. La réponse ne dit jamais si l'adresse existe. */
+export async function demanderReinitialisation(email: string): Promise<string> {
+  const { data } = await axios.post<{ message: string }>(
+    API_URL + 'compte/public/oubli',
+    { email },
+    { headers: { 'Content-Type': 'application/json' }, timeout: 15000 },
+  );
+  return data.message;
 }
 
 /** Erreurs de validation API Platform : `{violations: [{propertyPath, message}]}`. */

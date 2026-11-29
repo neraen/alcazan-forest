@@ -6,6 +6,7 @@ import * as guildeApi from '@/src/core/api/guilde';
 import type { Annuaire, EtatGuilde, Guilde, MembreGuilde } from '@/src/core/api/guilde';
 import { useAuth } from '@/src/core/AuthContext';
 import { getUserInfo } from '@/src/core/auth';
+import Bastion from '@/src/game/guilde/Bastion';
 import { nombre, sansAccent } from '@/src/core/domain/texte';
 import { messageErreur } from '@/src/core/http';
 import { mediaUrl } from '@/src/core/media';
@@ -22,7 +23,7 @@ import { colors, fonts, radius, spacing } from '@/src/ui/tokens';
 import { Chargement, Vide } from '@/src/ui/Vide';
 import Vignette from '@/src/ui/Vignette';
 
-type Onglet = 'guilde' | 'annuaire' | 'candidatures';
+type Onglet = 'guilde' | 'bastion' | 'annuaire' | 'candidatures';
 
 /**
  * Guilde — port de `pages/guildePage/GuildePage.jsx` : appartenance, annuaire,
@@ -152,7 +153,7 @@ export default function GuildeScreen() {
           onPress={() =>
             confirmer(
               'Dissoudre la guilde ?',
-              "Tous les membres en seront retirés. C'est irréversible.",
+              "Tous les membres en seront retirés. Un chantier en cours est abandonné : ses dons ne sont pas rendus et personne n'en recevra la récompense. C'est irréversible.",
               () => agir(() => guildeApi.dissoudre(), 'Guilde dissoute.'),
               { libelle: 'Dissoudre', destructif: true },
             )
@@ -447,11 +448,13 @@ export default function GuildeScreen() {
         onChange={setOnglet}
         onglets={[
           { cle: 'guilde', label: 'Ma guilde' },
+          { cle: 'bastion', label: 'Bastion' },
           { cle: 'annuaire', label: 'Annuaire' },
           { cle: 'candidatures', label: 'Candidatures', pastille: etat.candidatures?.length || undefined },
         ]}
       />
       {onglet === 'guilde' && maGuilde()}
+      {onglet === 'bastion' && <Bastion />}
       {onglet === 'annuaire' && pageAnnuaire()}
       {onglet === 'candidatures' && pageCandidatures()}
     </ModalShell>

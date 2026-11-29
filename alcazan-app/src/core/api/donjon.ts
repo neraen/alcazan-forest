@@ -1,4 +1,4 @@
-import http from '../http';
+import { posterUneFois } from '../requete';
 
 /**
  * Port partiel de `services/DonjonApi.js` — seul ce dont le combat a besoin au lot 5
@@ -9,4 +9,4 @@ import http from '../http';
  * ordinaire : rien à normaliser côté client.
  */
 export const attaquerRenfort = (renfortId: number, spellId: number) =>
-  http.post('donjon/renfort/attaquer', { renfortId, spellId }).then((r) => r.data);
+  posterUneFois('donjon/renfort/attaquer', { renfortId, spellId });

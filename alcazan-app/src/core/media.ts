@@ -18,8 +18,15 @@ export function mediaUrl(chemin: string): string {
 }
 
 /** `classe.nom` + `user.sexe` → sprite de joueur sur la carte (ex. archer_feminin.png). */
-export const spriteJoueur = (nomClasse?: string | null, sexe?: string | null) =>
-  nomClasse ? mediaUrl(`/img/classes/${nomClasse}_${sexe ?? 'feminin'}.png`) : '';
+export const spriteJoueur = (
+  nomClasse?: string | null,
+  sexe?: string | null,
+  // Suffixe de tenue (`cosmetique.valeur`) : miroir de `spriteJoueur.js` côté web.
+  tenue?: string | null,
+) =>
+  nomClasse
+    ? mediaUrl(`/img/classes/${nomClasse}_${sexe ?? 'feminin'}${tenue ? `_${tenue}` : ''}.png`)
+    : '';
 
 /** `pnj.skin` — SANS extension en base. */
 export const spritePnj = (skin?: string | null) => (skin ? mediaUrl(`/img/pnj/${skin}.png`) : '');

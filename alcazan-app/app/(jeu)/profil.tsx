@@ -156,6 +156,7 @@ export default function ProfilScreen() {
               <View style={styles.identiteTextes}>
                 <Text style={styles.pseudo}>{user.pseudo}</Text>
                 <Text style={styles.classe}>{user.nomClasse}</Text>
+                {!!user.titre && <Text style={styles.ligne}>« {user.titre} »</Text>}
                 {!!user.nomGuilde && <Text style={styles.ligne}>Guilde : {user.nomGuilde}</Text>}
                 {!!user.nomAlignement && (
                   <View style={styles.alignement}>

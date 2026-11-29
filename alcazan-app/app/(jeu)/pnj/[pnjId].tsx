@@ -8,6 +8,7 @@ import { computeDistance } from '@/src/core/domain/distance';
 import { avatarPnj, mediaUrl } from '@/src/core/media';
 import { useAppDispatch, useAppSelector } from '@/src/core/store';
 import { closePnjInteraction } from '@/src/core/store/actions';
+import Comptoir from '@/src/game/banque/Comptoir';
 import QuestDialogue from '@/src/game/pnj/QuestDialogue';
 import ShopView from '@/src/game/pnj/ShopView';
 import GameButton from '@/src/ui/GameButton';
@@ -85,6 +86,8 @@ export default function PnjScreen() {
         return `Échoppe · ${nom}`;
       case 'guilde':
         return `Guildes · ${nom}`;
+      case 'banque':
+        return `Banque · ${nom}`;
       case 'metier':
         return `Métiers · ${nom}`;
       default:
@@ -106,6 +109,8 @@ export default function PnjScreen() {
         return <QuestDialogue pnj={interaction.pnj} quest={interaction.quest} onClose={fermer} />;
       case 'shop':
         return <ShopView items={interaction.shop.items} pnjId={interaction.pnj.id} />;
+      case 'banque':
+        return <Comptoir />;
       case 'guilde':
       case 'metier':
         // Lots 9 et 10. On le DIT, plutôt que d'afficher un écran vide : un PNJ muet se

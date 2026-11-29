@@ -1,3 +1,5 @@
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { usePathname } from 'expo-router';
 import {
   createContext,
@@ -17,6 +19,7 @@ import Animated, {
   FadeOut,
   useAnimatedStyle,
   useSharedValue,
+  useReducedMotion,
   withTiming,
 } from 'react-native-reanimated';
 import { FullWindowOverlay } from 'react-native-screens';
@@ -25,7 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { renderGameText } from '../gameText';
 import { colors, fonts, radius, spacing } from '../tokens';
 
-export type ToastKind = 'info' | 'success' | 'warning' | 'error';
+export type ToastKind = 'info' | 'success' | 'warning' | 'error' | 'achievement';
 
 type Toast = {
   id: number;
@@ -43,14 +46,15 @@ type ToastApi = {
   success: (m: string) => void;
   warning: (m: string) => void;
   error: (m: string) => void;
+  achievement: (names: string[]) => void;
 };
 
 const ToastContext = createContext<ToastApi | null>(null);
 
-const MAX_VISIBLES = 3;
+const MAX_VISIBLES = 2;
 /** Largeur maximale d'un message : assez pour qu'un compte rendu d'attaque tienne sur une
     ou deux lignes au lieu de s'empiler en colonne étroite au milieu de l'écran. */
-const LARGEUR_MAX = 620;
+const LARGEUR_MAX = 480;
 
 /**
  * Un message reste affiché LE TEMPS DE LE LIRE, pas une durée fixe : 4 s pour « Vous
@@ -69,7 +73,8 @@ const COULEURS: Record<ToastKind, string> = {
   info: colors.gold,
   success: colors.success,
   warning: colors.paLabel,
-  error: colors.danger,
+  error: colors.dangerText,
+  achievement: colors.gold,
 };
 
 /** Un message. Composant à part pour porter sa propre barre de temps. */
@@ -94,17 +99,34 @@ function Message({
   }, [temps, restant]);
 
   const styleTemps = useAnimatedStyle(() => ({ width: `${temps.value * 100}%` }));
+  const mouvementReduit = useReducedMotion();
+  const exploit = toast.kind === 'achievement';
   const entree = enHaut ? FadeInUp.duration(180) : FadeInDown.duration(180);
 
   return (
     // Pas d'animation d'entrée pour un message déjà à l'écran qu'on re-monte : il
     // clignoterait à l'arrivée du suivant.
-    <Animated.View entering={neuf ? entree : undefined} exiting={FadeOut.duration(150)}>
+    <Animated.View entering={neuf && !mouvementReduit ? entree : undefined} exiting={mouvementReduit ? undefined : FadeOut.duration(150)}>
       <Pressable
         onPress={() => onFermer(toast.id)}
         accessibilityRole="alert"
+        accessibilityHint="Touchez pour fermer la notification"
         style={[styles.toast, kinds[toast.kind], { maxWidth: largeurMax }]}>
-        <Text style={styles.message}>{toast.message}</Text>
+        <LinearGradient pointerEvents="none" colors={[colors.goldSofter, colors.panelSolid]}
+          start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject}/>
+        <View pointerEvents="none" style={styles.innerBorder}/>
+        <View style={[styles.seal, { borderColor: COULEURS[toast.kind] }]}>
+          <Ionicons name={exploit ? 'trophy-outline' : toast.kind === 'error' || toast.kind === 'warning'
+            ? 'flash-outline' : toast.kind === 'success' ? 'checkmark-outline' : 'sparkles-outline'}
+            size={exploit ? 28 : 23} color={COULEURS[toast.kind]}/>
+        </View>
+        <View style={styles.copy}>
+          {exploit && <Text style={styles.eyebrow}>Succès débloqué</Text>}
+          <Text style={[styles.message, exploit && styles.achievementTitle]}>{toast.message}</Text>
+          {exploit && <Text style={styles.caption}>Votre légende s’écrit en Alcazan.</Text>}
+        </View>
+        <Ionicons name="close" size={16} color={colors.textFaint} style={styles.close}/>
+
         {/* Le temps restant se VOIT : un message qui disparaît sans prévenir pendant
             qu'on le lit donne l'impression d'avoir raté quelque chose. */}
         <Animated.View
@@ -137,6 +159,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const minuteurs = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
+  useEffect(() => {
+    const timers = minuteurs.current;
+    return () => { timers.forEach(clearTimeout); timers.clear(); };
+  }, []);
+
   const fermer = useCallback((id: number) => {
     const minuteur = minuteurs.current.get(id);
     if (minuteur) clearTimeout(minuteur);
@@ -151,7 +178,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const message = renderGameText(brut);
       if (!message) return;
       const id = nextId.current++;
-      const duree = dureeLecture(message);
+      const duree = kind === 'achievement' ? 6500 : dureeLecture(message);
       const creeA = Date.now();
       setVague(id);
       setToasts((prev) => {
@@ -184,6 +211,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       success: (m) => push('success', m),
       warning: (m) => push('warning', m),
       error: (m) => push('error', m),
+      achievement: (names) => push('achievement', names.length > 2
+        ? `${names.slice(0, 2).join(' · ')} · et ${names.length - 2} autres exploits`
+        : names.join(' · ')),
     }),
     [push],
   );
@@ -195,6 +225,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       pointerEvents="box-none"
       style={[
         styles.host,
+        { left: insets.left + spacing.md, right: insets.right + spacing.md },
         enHaut
           ? // Juste sous le bandeau du HUD (cartouche joueur, cible, ressources).
             { top: insets.top + 70 }
@@ -244,6 +275,7 @@ export function useToast(): ToastApi {
 }
 
 const kinds = StyleSheet.create({
+  achievement: { borderColor: colors.goldBorderStrong },
   info: { borderColor: colors.goldBorder },
   success: { borderColor: colors.successBorder },
   warning: { borderColor: colors.warningBorder },
@@ -260,20 +292,37 @@ const styles = StyleSheet.create({
   },
 
   toast: {
-    minWidth: 220,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
     overflow: 'hidden',
     backgroundColor: colors.toastBg,
     borderWidth: 1,
     borderRadius: radius.slot,
+    borderTopLeftRadius: 3,
+    borderBottomRightRadius: 3,
     paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.xl,
+    paddingLeft: spacing.md,
+    paddingRight: 30,
+    minHeight: 64,
   },
   message: {
     fontFamily: fonts.body,
     fontSize: 13.5,
     lineHeight: 19,
     color: colors.text,
-    textAlign: 'center',
+    textAlign: 'left',
   },
+  innerBorder: { position: 'absolute', top: 3, bottom: 3, left: 3, right: 3,
+    borderWidth: 1, borderColor: colors.goldSofter, borderRadius: 7 },
+  seal: { width: 42, height: 42, borderWidth: 1, borderRadius: 12,
+    backgroundColor: colors.goldSofter, alignItems: 'center', justifyContent: 'center' },
+  copy: { flexShrink: 1, gap: 3 },
+  eyebrow: { fontFamily: fonts.bodyBold, fontSize: 9, letterSpacing: 1.4,
+    textTransform: 'uppercase', color: colors.gold },
+  achievementTitle: { fontFamily: fonts.title, fontSize: 15, lineHeight: 21, color: colors.goldPale },
+  caption: { fontFamily: fonts.body, fontSize: 11, color: colors.textDim },
+  close: { position: 'absolute', top: 9, right: 8 },
   temps: { position: 'absolute', left: 0, bottom: 0, height: 2, opacity: 0.7 },
 });

@@ -12,6 +12,7 @@ import {
   removePlayerTarget,
   updateJoueurState,
 } from '@/src/core/store/actions';
+import { annoncerCombat } from './combatEvents';
 import type { Sort } from '@/src/core/types';
 import Slot from '@/src/ui/Slot';
 import { useToast } from '@/src/ui/toast/ToastProvider';
@@ -104,6 +105,8 @@ export default function SpellSlotButton({
       updateJoueurState({
         message: resultat.message ?? '',
         lifeJoueur: resultat.life,
+        // Un sort sur soi coûte ses PA, comme une attaque.
+        ...(resultat.pa !== undefined ? { pa: resultat.pa } : {}),
         needRefresh: true,
         // Un sort sur soi peut poser un bienfait : la grille d'effets se relit tout de
         // suite au lieu d'attendre son prochain sondage (même signal que le web).
@@ -153,6 +156,7 @@ export default function SpellSlotButton({
       return;
     }
 
+    annoncerCombat(resultat);
     if (target.targetId && target.type) {
       dispatch(fetchTargetInfo(target.targetId, target.type));
     }

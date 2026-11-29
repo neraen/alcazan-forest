@@ -70,6 +70,7 @@ export default function QuestDialogue({
       return;
     }
 
+    if (reponse.closeDialogue) onClose();
     setBlocages([]);
     setStep(reponse.step);
     setStatus(reponse.status === 'done' ? 'done' : 'inProgress');
@@ -140,6 +141,7 @@ export default function QuestDialogue({
               key={action.actionId}
               variant="solid"
               loading={enCours}
+              disabled={!!action.progress && action.progress.current < action.progress.target}
               onPress={() => appeler(() => questApi.postAction(step!.sequenceId, action.actionId))}>
               {action.label}
               {/* `progress` n'existe que sur les objectifs COMPTÉS (chasse, fabrication,

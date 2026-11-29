@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { TypeItem } from '@/src/core/api/boutique';
 import * as hotelApi from '@/src/core/api/hotelVente';
@@ -15,6 +15,7 @@ import { colors, fonts, spacing } from '@/src/ui/tokens';
 import { Chargement, Vide } from '@/src/ui/Vide';
 
 import LigneLot from './LigneLot';
+import PrixObserves from './PrixObserves';
 
 const FILTRES: { id: TypeItem | null; label: string }[] = [
   { id: null, label: 'Tout' },
@@ -48,6 +49,8 @@ export default function HotelAcheter({
   const [tri, setTri] = useState('recent');
   const [page, setPage] = useState(1);
   const [chargement, setChargement] = useState(true);
+  // Lot dont on consulte les prix observés : un seul déplié à la fois.
+  const [observe, setObserve] = useState<number | null>(null);
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -138,7 +141,10 @@ export default function HotelAcheter({
             />
           ))}
           {!!donnees && (
-            <Text style={styles.total}>{pluriel(donnees.total, 'lot')}</Text>
+            <Text style={styles.total} numberOfLines={1}>
+              {pluriel(donnees.total, 'lot')}
+              {donnees.total > 0 ? ' · touchez-en un pour ses prix' : ''}
+            </Text>
           )}
         </View>
         {chargement && donnees === null ? (
@@ -187,21 +193,34 @@ export default function HotelAcheter({
               ) : null
             }
             renderItem={({ item: annonce }) => (
-              <LigneLot
-                annonce={annonce}
-                sousLigne={`${annonce.vendeur?.pseudo ?? '—'} · ${tempsRestant(annonce.expiresAt) ?? ''}`}>
-                {annonce.estMien ? (
-                  <Text style={styles.mien}>Votre lot</Text>
-                ) : (
-                  <GameButton
-                    variant="solid"
-                    style={styles.acheter}
-                    disabled={occupe}
-                    onPress={() => acheter(annonce)}>
-                    Acheter
-                  </GameButton>
+              <Pressable
+                onPress={() => setObserve(observe === annonce.id ? null : annonce.id)}
+                accessibilityRole="button"
+                accessibilityHint="Affiche les prix observés">
+                <LigneLot
+                  annonce={annonce}
+                  sousLigne={`${annonce.vendeur?.pseudo ?? '—'} · ${tempsRestant(annonce.expiresAt) ?? ''}`}>
+                  {annonce.estMien ? (
+                    <Text style={styles.mien}>Votre lot</Text>
+                  ) : (
+                    <GameButton
+                      variant="solid"
+                      style={styles.acheter}
+                      disabled={occupe}
+                      onPress={() => acheter(annonce)}>
+                      Acheter
+                    </GameButton>
+                  )}
+                </LigneLot>
+                {observe === annonce.id && (
+                  <PrixObserves
+                    type={annonce.item.type}
+                    itemId={annonce.item.id}
+                    prixUnitaire={annonce.prix / annonce.quantite}
+                    sujet="Ce lot"
+                  />
                 )}
-              </LigneLot>
+              </Pressable>
             )}
           />
         )}

@@ -1,170 +1,123 @@
-import { Image } from 'expo-image';
+import { Image, type ImageSource } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInRight, SlideOutRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/src/core/AuthContext';
-import { mediaUrl } from '@/src/core/media';
 import { definirPreference, usePreference } from '@/src/core/preferences';
-import { useToast } from '@/src/ui/toast/ToastProvider';
 import { colors, fonts, radius, spacing } from '@/src/ui/tokens';
 
-type Entree = { label: string; icone: string; route?: string };
+type Entree = { label: string; icone: ImageSource; route: string; description?: string };
 
-/**
- * Rail de navigation — port de `UserInterface/sideMenu`. Sur le web il occupe une colonne
- * permanente de 340 pt ; ici il se replie, parce que cette largeur mangerait 40 % de
- * l'écran.
- *
- * En paysage un téléphone offre ~400 pt de HAUT : une liste verticale de neuf entrées n'en
- * montrait que cinq et cachait le reste (et la déconnexion) derrière un défilement que
- * rien n'annonçait. D'où une GRILLE de tuiles, entièrement visible d'un coup d'œil, et un
- * panneau qui sort du côté du bouton qui l'ouvre (à droite).
- *
- * Toutes les entrées sont branchées. Le type garde `route` optionnelle et le toast de
- * repli : une future entrée encore à porter doit rester AFFICHÉE et annoncer son absence
- * — la masquer donnerait l'impression que le jeu mobile est amputé.
- */
-const ENTREES: Entree[] = [
-  { label: 'Inventaire', icone: '/img/icons/bag.png', route: '/(jeu)/inventaire' },
-  { label: 'Profil', icone: '/img/icons/people.png', route: '/(jeu)/profil' },
-  { label: 'Quêtes', icone: '/img/icons/parchemin.png', route: '/(jeu)/quetes' },
-  { label: 'Sorts', icone: '/img/menu/livre.png', route: '/(jeu)/sorts' },
-  { label: 'Établi', icone: '/img/menu/epee.png', route: '/(jeu)/etabli' },
-  { label: 'Hôtel des ventes', icone: '/img/gui/Money03.png', route: '/(jeu)/hotel' },
-  { label: 'Artisanat', icone: '/img/menu/buches.png', route: '/(jeu)/artisanat' },
-  { label: 'Guilde', icone: '/img/icons/flag.png', route: '/(jeu)/guilde' },
-  { label: 'Journal', icone: '/img/icons/book.png', route: '/(jeu)/journal' },
-  { label: 'Classement', icone: '/img/icons/shild.png', route: '/(jeu)/classement' },
+// Même collection et même organisation que le web. Assets embarqués : le menu ne dépend
+// pas du serveur de médias. Les trois raccourcis restent visibles dans chaque rubrique.
+const RAPIDES: Entree[] = [
+  { label: 'Inventaire', icone: require('../../../assets/images/menu-fantasy-v1/inventaire.png'), route: '/(jeu)/inventaire' },
+  { label: 'Quêtes', icone: require('../../../assets/images/menu-fantasy-v1/quetes.png'), route: '/(jeu)/quetes' },
+  { label: 'Sorts', icone: require('../../../assets/images/menu-fantasy-v1/sorts.png'), route: '/(jeu)/sorts' },
 ];
-
-// Quatre colonnes depuis l'arrivée des Quêtes (10 entrées) : en trois colonnes, une
-// quatrième rangée repoussait la déconnexion sous le bord de l'écran paysage (~400 pt).
-const COLONNES = 4;
-const TUILE = 84;
-const ECART = spacing.sm;
-// +2 : le liseré gauche du panneau prend 1 pt sur la largeur utile, et une grille
-// calculée au point près repassait à deux colonnes.
-const LARGEUR = COLONNES * TUILE + (COLONNES - 1) * ECART + 2 * spacing.lg + 2;
+const RUBRIQUES: { label: string; titre: string; entrees: Entree[] }[] = [
+  { label: 'Personnage', titre: 'Personnage', entrees: [
+    { label: 'Profil', icone: require('../../../assets/images/menu-fantasy-v1/profil.png'), route: '/(jeu)/profil' },
+    { label: 'Exploits', icone: require('../../../assets/images/menu-fantasy-v1/exploits.png'), route: '/(jeu)/exploits' },
+  ] },
+  { label: 'Aventure', titre: 'Aventure', entrees: [
+    { label: 'Carte', icone: require('../../../assets/images/menu-fantasy-v1/carte.png'), route: '/(jeu)/carte' },
+    { label: 'Journal', icone: require('../../../assets/images/menu-fantasy-v1/journal.png'), route: '/(jeu)/journal' },
+  ] },
+  { label: 'Royaume', titre: 'Vie du royaume', entrees: [
+    { label: 'Artisanat', icone: require('../../../assets/images/menu-fantasy-v1/artisanat.png'), route: '/(jeu)/artisanat' },
+    { label: 'Établi', icone: require('../../../assets/images/menu-fantasy-v1/etabli.png'), route: '/(jeu)/etabli' },
+    { label: 'Marché', description: 'Hôtel des ventes', icone: require('../../../assets/images/menu-fantasy-v1/marche.png'), route: '/(jeu)/hotel' },
+    { label: 'Banque', icone: require('../../../assets/images/menu-fantasy-v1/banque.png'), route: '/(jeu)/banque' },
+    { label: 'Guilde', icone: require('../../../assets/images/menu-fantasy-v1/guilde.png'), route: '/(jeu)/guilde' },
+    { label: 'Classement', icone: require('../../../assets/images/menu-fantasy-v1/classement.png'), route: '/(jeu)/classement' },
+  ] },
+];
 
 export default function MenuDrawer({ zone, onClose }: { zone?: string; onClose: () => void }) {
   const router = useRouter();
-  const toast = useToast();
   const { seDeconnecter } = useAuth();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const croixActive = usePreference('croixDirectionnelle');
+  const [rubrique, setRubrique] = useState(0);
+  const compact = height < 430;
+  const largeur = Math.min(width, 450 + insets.right);
+  const largeurTuile = (largeur - spacing.lg * 2 - insets.right - spacing.sm * 2 - 2) / 3;
 
   const ouvrir = (entree: Entree) => {
-    if (!entree.route) {
-      toast.info(`${entree.label} arrive dans un prochain lot.`);
-      return;
-    }
     onClose();
-    router.push(entree.route as never);
+    if (entree.route !== '/(jeu)/carte') router.push(entree.route as never);
   };
-
-  // Une déconnexion renvoie à la saisie du mot de passe : sur un écran tactile, elle ne
-  // doit pas partir d'un appui malheureux à côté d'une tuile.
   const demanderDeconnexion = () =>
     Alert.alert('Se déconnecter ?', 'Il faudra saisir à nouveau vos identifiants.', [
       { text: 'Annuler', style: 'cancel' },
       { text: 'Se déconnecter', style: 'destructive', onPress: () => seDeconnecter() },
     ]);
+  const tuile = (entree: Entree, rapide = false) => (
+    <Pressable
+      key={entree.label}
+      onPress={() => ouvrir(entree)}
+      accessibilityRole="button"
+      accessibilityLabel={entree.description ?? entree.label}
+      style={({ pressed }) => [styles.tuile, { width: largeurTuile }, compact && styles.tuileCompacte,
+        rapide && styles.rapide, pressed && styles.tuilePressee]}>
+      <Image source={entree.icone} style={[styles.icone, compact && styles.iconeCompacte]} contentFit="contain" accessible={false} />
+      <Text style={styles.label}>{entree.label}</Text>
+    </Pressable>
+  );
 
   return (
-    <View style={StyleSheet.absoluteFill}>
-      <Animated.View
-        entering={FadeIn.duration(140)}
-        exiting={FadeOut.duration(140)}
-        style={StyleSheet.absoluteFill}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fermer le menu" />
+    <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+      <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(140)} style={StyleSheet.absoluteFill}>
+        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fermer le menu" accessibilityRole="button" />
       </Animated.View>
-
       <Animated.View
-        entering={SlideInRight.duration(180)}
-        exiting={SlideOutRight.duration(160)}
-        style={[
-          styles.panneau,
-          {
-            // L'encoche est sur un des petits côtés en paysage : sans cette marge elle
-            // recouvrait la colonne d'icônes.
-            width: LARGEUR + insets.right,
-            paddingRight: spacing.lg + insets.right,
-            paddingTop: Math.max(insets.top, spacing.md),
-            paddingBottom: Math.max(insets.bottom, spacing.md),
-          },
-        ]}>
+        entering={SlideInRight.duration(180)} exiting={SlideOutRight.duration(160)}
+        style={[styles.panneau, compact && styles.panneauCompact, {
+          width: largeur,
+          paddingRight: spacing.lg + insets.right,
+          paddingTop: Math.max(insets.top, spacing.sm),
+          paddingBottom: Math.max(insets.bottom, spacing.sm),
+        }]}>
         <View style={styles.entete}>
           <View style={styles.titres}>
-            <Text style={styles.titre}>Alcazan Forest</Text>
-            {!!zone && (
-              <Text style={styles.zone} numberOfLines={1}>
-                {zone}
-              </Text>
-            )}
+            <Text style={styles.titre}>Carnet d’aventure</Text>
+            {!!zone && <Text style={styles.zone} numberOfLines={1}>{zone}</Text>}
           </View>
-          <Pressable
-            onPress={onClose}
-            hitSlop={10}
-            style={styles.fermer}
-            accessibilityRole="button"
-            accessibilityLabel="Fermer le menu">
+          <Pressable onPress={onClose} style={styles.fermer} accessibilityRole="button" accessibilityLabel="Fermer le menu">
             <Text style={styles.fermerLabel}>✕</Text>
           </Pressable>
         </View>
-
-        <ScrollView contentContainerStyle={styles.grille} showsVerticalScrollIndicator={false}>
-          {ENTREES.map((entree) => (
-            <Pressable
-              key={entree.label}
-              onPress={() => ouvrir(entree)}
-              style={({ pressed }) => [
-                styles.tuile,
-                !entree.route && styles.tuileBientot,
-                pressed && styles.tuilePressee,
-              ]}>
-              <Image
-                source={{ uri: mediaUrl(entree.icone) }}
-                style={[styles.icone, !entree.route && styles.iconeBientot]}
-                contentFit="contain"
-              />
-              <Text
-                style={[styles.label, !entree.route && styles.labelBientot]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.8}>
-                {entree.label}
-              </Text>
-              {!entree.route && <Text style={styles.bientot}>bientôt</Text>}
+        <View style={styles.grille}>{RAPIDES.map(entree => tuile(entree, true))}</View>
+        <View style={styles.onglets} accessibilityRole="tablist">
+          {RUBRIQUES.map((item, index) => (
+            <Pressable key={item.label} onPress={() => setRubrique(index)} accessibilityRole="tab"
+              accessibilityLabel={item.titre} accessibilityState={{ selected: rubrique === index }}
+              style={[styles.onglet, rubrique === index && styles.ongletActif]}>
+              <Text style={[styles.ongletLabel, rubrique === index && styles.ongletLabelActif]}>{item.label}</Text>
             </Pressable>
           ))}
+        </View>
+        <ScrollView key={rubrique} style={styles.contenu} contentContainerStyle={styles.grille} showsVerticalScrollIndicator>
+          {RUBRIQUES[rubrique].entrees.map(entree => tuile(entree))}
         </ScrollView>
-
-        {/* Réglage de confort, sur la ligne entière (pas seulement l'interrupteur) : la
-            cible d'un `Switch` seul est trop petite pour un pouce. */}
-        <Pressable
-          onPress={() => definirPreference('croixDirectionnelle', !croixActive)}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: croixActive }}
-          style={styles.reglage}>
-          <Text style={styles.reglageLabel}>Croix directionnelle</Text>
-          <Switch
-            value={croixActive}
-            onValueChange={(valeur) => definirPreference('croixDirectionnelle', valeur)}
-            trackColor={{ false: colors.track, true: colors.goldHalf }}
-            thumbColor={croixActive ? colors.gold : colors.textMute}
-            ios_backgroundColor={colors.track}
-            style={styles.interrupteur}
-          />
-        </Pressable>
-
-        <Pressable
-          onPress={demanderDeconnexion}
-          hitSlop={8}
-          style={({ pressed }) => [styles.deconnexion, pressed && styles.deconnexionPressee]}>
-          <Text style={styles.deconnexionLabel}>Se déconnecter</Text>
-        </Pressable>
+        <View style={styles.pied}>
+          <View style={styles.reglage}>
+            <Text style={styles.reglageLabel}>Croix directionnelle</Text>
+            <Switch value={croixActive} accessibilityLabel="Croix directionnelle"
+              onValueChange={valeur => definirPreference('croixDirectionnelle', valeur)}
+              trackColor={{ false: colors.track, true: colors.goldHalf }}
+              thumbColor={croixActive ? colors.gold : colors.textMute} ios_backgroundColor={colors.track} />
+          </View>
+          <Pressable onPress={demanderDeconnexion} accessibilityRole="button"
+            style={({ pressed }) => [styles.deconnexion, pressed && styles.deconnexionPressee]}>
+            <Text style={styles.deconnexionLabel}>Déconnexion</Text>
+          </Pressable>
+        </View>
       </Animated.View>
     </View>
   );
@@ -173,91 +126,39 @@ export default function MenuDrawer({ zone, onClose }: { zone?: string; onClose: 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: colors.scrim },
   panneau: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: 0,
-    paddingLeft: spacing.lg,
-    gap: spacing.md,
-    backgroundColor: colors.panelSolid,
-    borderLeftWidth: 1,
-    borderLeftColor: colors.goldSoft,
+    position: 'absolute', top: 0, bottom: 0, right: 0,
+    paddingLeft: spacing.lg, gap: spacing.md,
+    backgroundColor: colors.panelSolid, borderLeftWidth: 1, borderLeftColor: colors.goldSoft,
   },
+  panneauCompact: { gap: spacing.xs },
   entete: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   titres: { flex: 1 },
-  titre: {
-    fontFamily: fonts.title,
-    fontSize: 14,
-    color: colors.gold,
-    letterSpacing: 1.6,
-    textTransform: 'uppercase',
-  },
+  titre: { fontFamily: fonts.title, fontSize: 15, color: colors.goldPale, letterSpacing: 1 },
   zone: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint },
-  fermer: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.slot,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-  },
-  fermerLabel: { color: colors.gold, fontSize: 15, lineHeight: 18 },
-  grille: { flexDirection: 'row', flexWrap: 'wrap', gap: ECART },
+  fermer: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  fermerLabel: { color: colors.gold, fontSize: 18 },
+  grille: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   tuile: {
-    width: TUILE,
-    height: 70,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-    paddingHorizontal: spacing.xs,
-    borderRadius: radius.nav,
-    borderWidth: 1,
-    borderColor: colors.goldFieldBorder,
-    backgroundColor: colors.panelInner,
+    minHeight: 86, alignItems: 'center', justifyContent: 'center', gap: 2,
+    paddingHorizontal: spacing.xs, paddingVertical: spacing.xs,
+    borderRadius: radius.bar, borderWidth: 1, borderColor: 'transparent', backgroundColor: colors.panelInner,
   },
-  tuileBientot: { borderColor: 'transparent', backgroundColor: colors.rowBg },
+  tuileCompacte: { minHeight: 66 },
+  rapide: { borderColor: colors.goldFieldBorder },
   tuilePressee: { borderColor: colors.gold, backgroundColor: colors.goldSofter },
-  icone: { width: 28, height: 28 },
-  iconeBientot: { opacity: 0.4 },
-  label: { fontFamily: fonts.bodyBold, fontSize: 11, color: colors.text },
-  labelBientot: { color: colors.textDim3 },
-  bientot: {
-    fontFamily: fonts.body,
-    fontSize: 7.5,
-    lineHeight: 9,
-    color: colors.textDim3,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  reglage: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    height: 34,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.xs,
-    borderRadius: radius.slot,
-    borderWidth: 1,
-    borderColor: colors.goldFieldBorder,
-    backgroundColor: colors.panelInner,
-  },
-  reglageLabel: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.text },
-  interrupteur: { transform: [{ scale: 0.75 }] },
-  deconnexion: {
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    paddingVertical: spacing.sm,
-    borderRadius: radius.slot,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-  },
+  icone: { width: 48, height: 48 },
+  iconeCompacte: { width: 36, height: 36 },
+  label: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.text, textAlign: 'center' },
+  onglets: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.goldCardBorder },
+  onglet: { flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  ongletActif: { borderBottomColor: colors.gold },
+  ongletLabel: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.textFaint },
+  ongletLabelActif: { color: colors.goldPale },
+  contenu: { flex: 1 },
+  pied: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs, borderTopWidth: 1, borderTopColor: colors.goldCardBorder },
+  reglage: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, gap: spacing.xs },
+  reglageLabel: { fontFamily: fonts.body, fontSize: 11, color: colors.textMute },
+  deconnexion: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm, borderRadius: radius.bar },
   deconnexionPressee: { backgroundColor: colors.dangerBgHover },
-  deconnexionLabel: {
-    fontFamily: fonts.bodyBold,
-    fontSize: 12,
-    color: colors.dangerText,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
+  deconnexionLabel: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint },
 });

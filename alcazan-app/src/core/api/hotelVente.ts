@@ -26,6 +26,7 @@ export type Annonce = {
   id: number;
   item: {
     type: TypeItem;
+    id: number;
     nom: string;
     description?: string | null;
     image?: string | null;
@@ -86,3 +87,23 @@ export const acheter = (annonceId: number, prixAttendu: number) =>
 /** ⚠️ Rend l'objet mais les frais de dépôt restent perdus. Confirmer avant d'appeler. */
 export const retirer = (annonceId: number) =>
   http.post('hotel/retirer', { annonceId }).then((r) => r.data);
+
+export type Statistiques = {
+  genereLe: string;
+  fenetres: {
+    jours: number;
+    ventes: number;
+    unites: number;
+    exclues: number;
+    suffisant: boolean;
+    moyenne: number | null;
+    mediane: number | null;
+  }[];
+  variation: number | null;
+  courbe: { jour: string; ventes: number; unites: number; moyenne: number | null }[];
+  plusBasDemande: { prix: number; quantite: number; unitaire: number } | null;
+};
+
+/** Prix OBSERVÉS d'un objet : ventes conclues, jamais des annonces. */
+export const statistiques = (type: TypeItem, itemId: number) =>
+  http.post<Statistiques>('hotel/statistiques', { type, itemId }).then((r) => r.data);

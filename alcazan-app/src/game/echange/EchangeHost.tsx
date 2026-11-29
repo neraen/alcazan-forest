@@ -71,6 +71,25 @@ export default function EchangeHost() {
   const connecte = useMercure(
     topics,
     (payload) => {
+      // Même flux pour toutes les nouvelles personnelles : exploits, chantier, découverte.
+      if (payload?.type === 'succes.obtenus') {
+        const noms = payload.succes.map((s: { libelle: string }) => s.libelle);
+        toast.achievement(noms);
+        return;
+      }
+      if (payload?.type === 'guilde.chantier') {
+        toast.info(payload.message);
+        return;
+      }
+      if (payload?.type === 'butin.decouverte') {
+        toast.success(
+          payload.decouverte.enAttente
+            ? `Découverte : ${payload.decouverte.nom} ! Elle vous attend dans vos exploits.`
+            : `Découverte : ${payload.decouverte.nom} ! ${payload.decouverte.histoire}`,
+        );
+        dispatch(updateJoueurState({ needRefresh: true }));
+        return;
+      }
       if (!payload?.echange) return;
       if (payload.type === 'echange.invitation') {
         if (payload.echange.joueurDeux.joueur.id === monId) {

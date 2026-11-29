@@ -20,6 +20,8 @@ type EtatCarte = {
   cases: CaseCarte[];
   nom: string;
   mapId: number;
+  /** Version du fond (`mapInfo.fondVersion`) : dit si le fond embarqué est encore le bon. */
+  fondVersion: number;
   isInstance: boolean;
   portesDonjon: Record<string, unknown>;
   interactions: Record<string, EtatInteraction>;
@@ -47,6 +49,7 @@ const ETAT_VIDE: EtatCarte = {
   cases: [],
   nom: '',
   mapId: 0,
+  fondVersion: 0,
   isInstance: false,
   portesDonjon: {},
   interactions: {},
@@ -170,6 +173,7 @@ export function useCarte(user: JoueurMinimal | null) {
         cases,
         nom: data.mapInfo?.nom ?? '',
         isInstance: !!data.mapInfo?.isInstance,
+        fondVersion: data.mapInfo?.fondVersion ?? 0,
         mapId,
         portesDonjon: data.portesDonjon ?? {},
         interactions: data.interactions ?? {},
@@ -280,6 +284,7 @@ export function useCarte(user: JoueurMinimal | null) {
           cases,
           nom: data.mapInfo?.nom ?? '',
           isInstance: !!data.mapInfo?.isInstance,
+          fondVersion: data.mapInfo?.fondVersion ?? 0,
           mapId: data.mapId,
           portesDonjon: data.portesDonjon ?? {},
           interactions: data.interactions ?? {},

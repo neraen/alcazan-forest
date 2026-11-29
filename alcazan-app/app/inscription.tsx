@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import { register, violationsDe } from '@/src/core/auth';
+import { formaterNaissance, naissanceIso } from '@/src/core/domain/naissance';
 import GameButton from '@/src/ui/GameButton';
 import Panel from '@/src/ui/Panel';
 import { useToast } from '@/src/ui/toast/ToastProvider';
@@ -30,6 +31,7 @@ export default function InscriptionScreen() {
   const [pseudo, setPseudo] = useState('');
   const [sexe, setSexe] = useState<Sexe>('feminin');
   const [email, setEmail] = useState('');
+  const [naissance, setNaissance] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
@@ -40,11 +42,16 @@ export default function InscriptionScreen() {
       setErreurs({ passwordConfirm: 'Les deux mots de passe ne sont pas identiques.' });
       return;
     }
+    const dateNaissance = naissanceIso(naissance);
+    if (!dateNaissance) {
+      setErreurs({ dateNaissance: 'Saisissez une date comme 06/05/1990.' });
+      return;
+    }
     setEnCours(true);
     try {
-      await register({ pseudo, sexe, email, password, passwordConfirm });
+      await register({ pseudo, sexe, email, password, passwordConfirm, dateNaissance });
       setErreurs({});
-      toast.success('Personnage créé. Vous pouvez vous connecter.');
+      toast.success('Personnage créé. Un lien vous a été envoyé pour confirmer votre adresse.');
       router.replace('/connexion');
     } catch (error) {
       const violations = violationsDe(error);
@@ -62,7 +69,7 @@ export default function InscriptionScreen() {
     label: string,
     value: string,
     setValue: (v: string) => void,
-    options: { secret?: boolean; email?: boolean } = {},
+    options: { secret?: boolean; email?: boolean; date?: boolean } = {},
   ) => (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
@@ -72,7 +79,8 @@ export default function InscriptionScreen() {
         secureTextEntry={options.secret}
         autoCapitalize="none"
         autoCorrect={false}
-        keyboardType={options.email ? 'email-address' : 'default'}
+        keyboardType={options.email ? 'email-address' : options.date ? 'number-pad' : 'default'}
+        placeholder={options.date ? 'JJ/MM/AAAA' : undefined}
         placeholderTextColor={colors.textDim3}
         style={[styles.input, !!erreurs[cle] && styles.inputError]}
       />
@@ -113,6 +121,13 @@ export default function InscriptionScreen() {
 
             <View style={styles.rangee}>
               {champ('email', 'Adresse email', email, setEmail, { email: true })}
+              {champ(
+                'dateNaissance',
+                'Date de naissance',
+                naissance,
+                (v) => setNaissance(formaterNaissance(v)),
+                { date: true },
+              )}
             </View>
 
             <View style={styles.rangee}>
@@ -126,7 +141,7 @@ export default function InscriptionScreen() {
               variant="solid"
               onPress={valider}
               loading={enCours}
-              disabled={!pseudo || !email || !password}>
+              disabled={!pseudo || !email || !password || !naissance}>
               Créer mon personnage
             </GameButton>
 

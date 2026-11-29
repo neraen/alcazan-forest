@@ -14,6 +14,8 @@ import { useToast } from '@/src/ui/toast/ToastProvider';
 import { colors, couleurRarete, fonts, radius, spacing } from '@/src/ui/tokens';
 import { Chargement, Vide } from '@/src/ui/Vide';
 
+import PrixObserves from './PrixObserves';
+
 const FILTRES: { id: 'tous' | CategorieItem; label: string }[] = [
   { id: 'tous', label: 'Tout' },
   { id: 'equipement', label: 'Équip.' },
@@ -248,6 +250,13 @@ export default function HotelVendre({
               onPress={deposer}>
               Mettre en vente
             </GameButton>
+
+            {/* Sous le bouton : le repère se consulte, il ne doit pas repousser l'action. */}
+            <PrixObserves
+              type={selection.cat}
+              itemId={selection.id}
+              prixUnitaire={prixValide ? prix / quantite : null}
+            />
           </>
         )}
       </ScrollView>
