@@ -9,6 +9,7 @@
 !alcazan-back-prod/templates/**
 !alcazan-back-prod/public/**
 !alcazan-back-prod/migrations/**
+!alcazan-back-prod/assets/**
 alcazan-back-prod/config/jwt/**
 **/*.pem
 **/*.key

@@ -236,6 +236,9 @@ est capturé automatiquement) :
   partiel (colonnes posées, contraintes absentes) qu'il faut réparer à la main. Au passage,
   `chusei_test` a 34 FK de MOINS que `chusei` (117 vs 151, dette préexistante) :
   `schema:validate` y est rouge, les tests n'éprouvent donc pas l'intégrité référentielle.
+  Cause trouvée le 25/11/2026 : la 1re migration n'écrivait AUCUNE clé étrangère (106 manquantes,
+  ajoutées depuis) ; une base migrée de zéro est maintenant identique à celle de dev, mais une base
+  créée AVANT garde le trou — la recréer (§10) plutôt que la rapiécer.
 - ⚠️ **Insérer une dépendance au MILIEU d'un constructeur casse les tests à mocks positionnels**
   (`DeathServiceButinTest`, `SpellServiceTest`, `VenteServiceTest`, `HotelVenteServiceTest`,
   `QuestProgressionServiceTest`). Le symptôme est un `TypeError` sur un argument sans rapport
@@ -260,6 +263,31 @@ est capturé automatiquement) :
   `monstre.armure` suit la formule joueur via `SpellService::damageOnMonstre`, appliquée au
   monde ouvert ET aux monstres d'instance — pas aux boss. Une case vide est refusée en 400
   `{"message"}` par `/joueur/attack/monster`.
+- **Fonds de carte servis par URL (28/11/2026, doc §43)** : `public/img/map/<id>.png`, plus
+  `src/img/map` (le bundle les figeait jusqu'au déploiement). `FondCarteService` est l'UNIQUE
+  écrivain de `carte.fond_version` (fichier PUIS version) ; route dédiée
+  `/api/admin/image/fond-carte/{id}`, l'upload générique refuse `carte`. Présence = DISQUE
+  (`fond.present` de l'atlas), version = base (`mapInfo.fondVersion`, cache `?v=` et repli
+  réseau du mobile quand ≠ 0). Plan de l'éditeur de décor : `docs/MAPMAKER_TUILES_PLAN.md`.
+- **Décor en tuiles (28/11/2026, doc §44)** : `decor_carte` (couches au format EXACT de
+  RPG Maker, `DecorCarteService` UNIQUE écrivain, verrou de version) et `tileset`
+  (`TilesetService`, planches dans `alcazan-back-prod/assets/tilesets/`, HORS de `public/`,
+  servies par `/api/admin/decor/tileset/{id}/{A1…E}`). Contenu → seed. Import :
+  `./scripts/decor-import.sh ~/Documents/RPGMV/Project1` (MV, PAS MZ : même noms de planches RTP, autre dessin) + `seeds/decor-correspondance.json` ;
+  un décor existant n'est JAMAIS écrasé sans `--remplacer`. Le PNG reste ce que lit le jeu.
+  **Éditeur (doc §45)** : `/administration/decor`. Moteur PUR `administration/decor/moteur/`
+  (tables recopiées de `rmmz_core.js`, rendu identique au pixel près) ; « Enregistrer » ≠
+  « Publier le fond » (seul le second change ce que voient les joueurs). Collisions déduites
+  (`DecorCollisionService`) : jamais automatiques, cases à passage/PNJ/interaction/boss protégées,
+  et ⚠️ une tuile ÉTOILE y BLOQUE (contrairement à RPG Maker : ici les cimes sont peintes SOUS le
+  joueur ; revenir à la règle de RPG Maker seulement si une couche « dessus » voit le jour) ;
+  les passages se règlent PAR TILESET (palette, mode « Passages »).
+- **Biomes (29/11/2026, doc §48)** : Désert (101), Volcan (102), Forêt profonde (103), Marais
+  (104) = « Extérieur » RECOLORÉ (A1 → C, tuiles aux mêmes places, drapeaux recopiés) + une
+  planche d'OBJETS propre au biome en E (`Biome_<biome>_E`, objets repris et recolorés + dessinés
+  par `scripts/biomes/dessin.py`, passages dans `.passages.json`). `scripts/generer-biomes.py` puis
+  `app:tileset:deriver … --planche E=…`. ⚠️ Ajouter un objet EN FIN de liste : sinon les suivants
+  changent de place et les décors déjà peints changent d'objets. Ids ≥ 101.
 - **Atlas du monde (18/11/2026, doc §24)** : onglet « Monde » = `MondeAtlasService` (LECTURE
   pure) + `MondeLayout` (calcul pur). **Aucune position de carte n'est stockée** : la
   géographie est REDÉDUITE des wraps à chaque appel — passage de bord → bord OPPOSÉ =
@@ -267,8 +295,8 @@ est capturé automatiquement) :
   hors grille. Ne jamais ajouter de colonne de position « pour aller plus vite » : l'atlas
   divergerait du jeu. `MondeEditorService::prolonger` crée carte + paire de wraps en UNE
   transaction (le passage est actif tout de suite) ; `creerCarteVierge` sert aussi
-  `/api/map/create`. Fonds de carte : TOUJOURS `fondCarte(id)` (`components/map/imageCarte.js`),
-  jamais `require("…/"+id+".png")` nu, qui jette quand l'image n'est pas encore déposée.
+  `/api/map/create`. Fonds de carte : TOUJOURS par `components/map/imageCarte.js`
+  (`fondCarte(id, version)`, `fondDeCarteAtlas(carte)`), jamais d'URL construite ailleurs.
   ⚠️ En dev, après une recompilation à chaud, un `<iframe>` invisible de react-error-overlay
   (« process is not defined », react-scripts 4) peut rester par-dessus la page et avaler les
   clics : recharger.
@@ -313,7 +341,7 @@ est capturé automatiquement) :
   contrôle laisse une IMMUNITÉ (sans elle, entrave à vie). L'immobilisation est appliquée
   par `DeplacementService::verifierMobilite` sur les TROIS déplacements volontaires (pas,
   passage, auberge) ; la mort la dissipe. `GrimoireService::maitrise` (classe + niveau) est
-  vérifié au lancer PvP et `/spell/self` — pas encore monstre/boss. `is_blocage` n'existe
+  vérifié à TOUS les lancers (joueur, monstre, boss, instance, soi). `is_blocage` n'existe
   plus. Front : `useEffetsActifs` alimente la grille 3×2 (haut = bienfaits, bas =
   affaiblissements) ET le Profil — ne pas refaire de fetch ailleurs. Mobile (§30.4 bis) :
   même hook (`game/hud/useEffetsActifs`), grille HORS du défilement de la barre d'action,
@@ -523,6 +551,64 @@ est capturé automatiquement) :
   collection de l'entité : après une sauvegarde, la collection est périmée. Le payload de
   carte porte `interactions` (état par case) — purement informatif, le serveur revérifie ;
   le compte à rebours se recalcule depuis `disponibleAt`, jamais décompté côté client.
+- **PA, XP de combat, courbe (25/11/2026, doc §34)** : `EnergieService` est l'UNIQUE débit de PA
+  (UPDATE conditionnel `action_point >= coût` ; l'entité est resynchronisée SANS devenir sale) et
+  l'unique régénération, qui ne retire jamais rien au-dessus du maximum. ⚠️ **`LEAST`/`GREATEST`
+  avec des paramètres DBAL : les lier en `ParameterType::INTEGER`**, sinon MySQL compare des
+  CHAÎNES (`LEAST(85, '600')` = 600 : 51–89 PA se remplissaient d'un coup). `CombatMonstreService`
+  = porte unique monstre de plein air + sort sur soi (maîtrise, carte, portée, PA). XP d'un coup =
+  `XpCombatConfig` (coût × maîtrise × adversaire) : la maîtrise compare au plus HAUT des deux bornes
+  du sort (`SpellService::lancer`), c'est ce qui fait de l'équilibre le sommet dans les deux sens.
+  La table `niveau` s'écrit par `app:niveaux:recalculer` depuis `CourbeExperience` — jamais à la
+  main — et son premier palier reste 10 000 (récompense de la première quête).
+- **Boutique et lucioles (25/11/2026, doc §35)** : `LucioleService` est l'UNIQUE point de mutation
+  de `luciole_compte` + `luciole_mouvement` (grand livre append-only, jamais purgé) ; il exige une
+  transaction ouverte et passe en SQL natif sous verrou. Deux soldes : `achetees` (de l'argent) et
+  `offertes`, dépensées EN PREMIER. `BoutiqueService` est l'unique machine de l'achat
+  (`motifDeRefus` sert l'affichage ET le refus) ; l'effet est immédiat, RIEN n'entre dans le sac et
+  les lucioles ne passent jamais par l'or, l'échange ou l'HDV. ⚠️ Le budget de puissance vit dans
+  `BoutiqueConfig` (plafond par EFFET, tous articles confondus + garde de tête), jamais dans
+  l'article, qui est éditable en admin. `boutique_article` est du contenu (seed) ; les trois autres
+  tables sont dans la liste noire du dump. Le journal n'est PAS la comptabilité, et `BOUTIQUE_ACHAT`
+  garde `montant_or` à 0.
+- **Pacte et garde-robe (25/11/2026, doc §36)** : le Pacte n'a pas d'état « actif », c'est une DATE
+  (`user.pacte_jusqua`, muté par `PacteService` seul) — rien ne s'exécute à sa fin et rien n'est
+  confisqué. Barème par joueur : `EnergieService::bareme()`, jamais `EnergieConfig::PA_MAX` en dur.
+  `GardeRobeService` est l'UNIQUE point de mutation de `cosmetique_joueur` et de `user.tenue` /
+  `user.titre`, qui portent la VALEUR affichée (la carte les lit pour chacun à chaque pas). Une
+  tenue = un suffixe de fichier (`img/classes/<classe>_<sexe>_<tenue>.png`, `scripts/generer-tenues.py`)
+  qui doit exister pour les 5 classes et les 2 sexes, sinon son porteur est INVISIBLE : on n'en crée
+  pas en admin. Chemin du sprite : `spriteJoueur()` seul, web comme mobile. `app:pacte:cadeaux`
+  (horaire) remet le cosmétique du mois. Tout champ de joueur ajouté à la carte doit l'être à TROIS
+  endroits : `getAllCasesOfMap`, `getMembresSurCarte` + `DonjonMapView::CHAMPS_JOUEUR`, et
+  `Map.getJoueur` (+ `MapCanvas` mobile).
+- **Comptes (25/11/2026, doc §37)** : `CompteService` est l'UNIQUE point de mutation de l'adresse,
+  du mot de passe et de l'âge ; `JetonCompteService` l'unique écrivain de `jeton_compte` (empreinte
+  SHA-256 seule, usage unique par UPDATE conditionnel). Une adresse ne change que quand son lien est
+  ouvert. `user.mot_de_passe_change_le` périme les JWT émis avant (`JwtMotDePasseSubscriber`) : tout
+  nouveau chemin qui pose un mot de passe DOIT passer par `poserMotDePasse`. Les liens partent
+  d'`APP_FRONT_URL`, JAMAIS de l'en-tête `Host`. `/api/compte/public/*` a son pare-feu à part ; l'oubli
+  ne dit jamais si une adresse existe. `CompteMailer` n'échoue jamais ; sans `MAILER_DSN` rien ne part,
+  et en dev le lien est dans `var/log/dev.log`. La porte du futur paiement est `motifDeRefusRecharge`.
+  Essais ratés : `EssaisConnexionService`, branché sur le dispatcher du pare-feu `login` SEUL ; l'IP
+  demande `trusted_proxies`, et le compteur par IP ignore les adresses privées (sinon un proxy mal
+  déclaré fermerait le jeu à tous). Suppression : `SuppressionCompteService` ANONYMISE la ligne `user` ;
+  toute table personnelle nouvelle doit entrer dans `TABLES_A_EFFACER`, et `app:comptes:purger` est le
+  seul chemin d'exécution.
+- **Progression, banque, bastion, reliques, prix observés (25/11/2026, doc §40)** : tables écrites en
+  SQL natif par UN service chacune (entités = schéma seul). **Ordre des verrous** :
+  `joueur_guilde` → `guilde_projet` → `user` → bon/quota ; `user` → `banque_compte` ; annonce HDV →
+  users par id croissant ; instance/boss → users. Une action volontaire passe par
+  `RequeteRejouableService` (`requestId`, même clé = même réponse) et par `posterUneFois` côté client,
+  web ET mobile — y compris les attaques. Une récompense se FIGE à l'obtention (`figer` /
+  `distribuerFigee`) : éditer une fiche ne change pas un droit acquis. Or d'aventure =
+  `OrigineRecompense`, jamais un don, une vente, un intérêt. `app:succes:reconcilier` ne retire rien.
+  Banque : taux du jour dans `banque_jour` (jamais retiré au sort), assiette = plus bas solde du jour,
+  soldes en CHAÎNE ; `materialiser()` HORS transaction (REPEATABLE READ). ⚠️ `banque_bareme` est hors du
+  seed : sans `app:banque:bareme --publier`, la banque reste fermée. Fermer un système
+  (`InterrupteurService`) n'empêche jamais de retirer son or ni de réclamer un droit. Prix observés :
+  ventes conclues seulement, et AUCUN prix sous le seuil (pas zéro). ⚠️ La suite PHPUnit complète
+  demande `php -d memory_limit=-1`.
 - **Métiers (artisanat lot 0, 26/07/2026, doc §16)** : `MetierService` est l'UNIQUE point de
   mutation (apprendre / oublier / expérience) et ne flushe pas. ⚠️ **L'invariant a changé** :
   une ligne `joueur_metier` ne veut plus dire « déjà pratiqué » mais « APPRIS », et
@@ -618,6 +704,24 @@ est capturé automatiquement) :
   `alcazan-front-prod/public/img/<dossier>`** (docker-compose, une ligne par collection) :
   après un `git pull` touchant docker-compose.yaml, refaire `docker compose up -d` sinon
   l'upload atterrira dans le conteneur back et sera invisible du front.
+- **Passages par paires (28/11/2026, doc §47)** : `PassageEditorService` est l'UNIQUE point de
+  pose/retrait PAR PAIRE (`/api/admin/monde/passage/{relier,relier-cartes,retour,delier}`,
+  réponse `{poses, retires, message}`). Règle du retour = celle de l'atlas (passage posé SUR la
+  case d'arrivée qui ramène vers la carte de départ). Relier ailleurs EFFACE l'ancien retour ;
+  la condition (`wrap_id`) d'un passage existant est conservée (aussi dans
+  `MapCaseEditorService`, qui la remettait à la valeur par défaut). Outil Map Maker
+  `components/passage/PassageForm` : écrit tout de suite côté serveur, puis `patchCases`
+  recolle les cases DANS le state ET la photo de référence. Ne jamais recharger la carte à la
+  place, sinon les retouches non sauvegardées sont perdues.
+- **Kit d'admin (28/11/2026, doc §46)** : `administration/components/kit/` — `BarreActions`
+  (Enregistrer collant, DANS le `<form>`), `SelecteurListe` (combobox avec recherche, à préférer à
+  tout `<select>` de plus de ~20 entrées), `SelecteurItem` (catalogue de l'Item Maker, clé
+  `type:id`, chargé UNE fois par `catalogueItems()`), `useSelectionUrl` (`?id=`, `0` = création),
+  `copie.js` (duplications pures et testées). `AdminCatalog` accepte `loading`, `filtres`,
+  `renderActions`. ⚠️ Dupliquer une QUÊTE vide le PNJ des séquences (un PNJ porte une seule quête :
+  garder les PNJ les volerait à l'original). Pas de copie de donjon (salles = cartes partagées).
+  Dans le Quest Maker, un champ de référentiel passe par `ChampCatalogue` (`useController` sous le
+  `FormProvider` de `QuestForm`) : la valeur reste un entier, le payload est inchangé.
 - ⚠️ Une liste d'admin qui alimente un formulaire d'édition doit porter TOUS les champs du
   formulaire : le front renvoie la fiche telle qu'il l'a reçue, donc un champ absent de la
   liste est **effacé en base** au premier enregistrement (c'est ce que faisait
@@ -637,7 +741,8 @@ une autre branche) : `alcazan-app/src/core/` est un **port fidèle** de `src/ser
 livrés (connexion, carte, HUD, combat, PNJ/quêtes, échoppe, inventaire, profil, sorts),
 plus les écrans du menu le 14/11/2026 (classement, journal, guilde, hôtel des ventes,
 artisanat, établi), la fiche publique d'un joueur et les échanges joueur-à-joueur ;
-restent les **donjons** ; l'administration ne sera jamais portée.
+restent les **donjons** ; l'administration ne sera jamais portée. Exploits, banque, bastion et prix
+observés sont portés depuis le 25/11/2026.
 
 - Les **fonds de carte sont EMBARQUÉS** (`assets/images/maps/`, table statique
   `src/core/mapBackgrounds.ts`) : Metro ne sait pas faire de `require()` dynamique. Tout le
@@ -742,6 +847,10 @@ restent les **donjons** ; l'administration ne sera jamais portée.
   Inventaire et Profil les utilisent déjà ; les modales PNJ / quêtes / échoppes
   (encore sur le vieux `components/modal/Modal`) devront migrer dessus lors de leur
   phase. Ne jamais recréer d'overlay ad hoc.
+  ⚠️ Un portal déplace le DOM, PAS l'arbre React : les clics d'une modale remontent aux
+  parents React. `GameModal` les arrête (`stopPropagation` sur l'overlay) — sans ça, la
+  modale de récolte ouverte depuis une case faisait avancer le personnage sur la ressource
+  (le clic atteignait le `onClick` de la case dans `Map`). Ne pas retirer.
 
 ## Conventions du code existant
 

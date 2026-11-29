@@ -3,6 +3,10 @@
 > Générée par analyse du code (juillet 2026). Objectif : permettre à un développeur ou à un agent
 > (Claude Code) de reprendre ce projet legacy et de développer de nouvelles fonctionnalités.
 
+**Conception à développer (25/11/2026)** : [Succès, banque, guildes, butins rares et marché](docs/PROGRESSION_ECONOMIE_GUILDES_PLAN.md)
+— règles proposées, récompenses, économie, architecture, lots et critères de validation.
+Ce cahier décrit des fonctionnalités futures, pas l'état livré du jeu.
+
 ## 1. Vue d'ensemble
 
 **Alcazan Forest** est un jeu de rôle multijoueur web (MMORPG 2D à cases, type Dofus/jeu par
@@ -2443,7 +2447,7 @@ docker compose up -d --build
 VIDE au premier démarrage. Deux étapes, dans cet ordre :
 
 ```bash
-# 5a. le schéma : la première migration est le schéma complet (64 tables), les suivantes
+# 5a. le schéma : la première migration est le schéma complet (64 tables, 106 clés étrangères), les suivantes
 #     l'ont fait évoluer — sur une base neuve on les joue toutes.
 docker exec symfony-backend php bin/console doctrine:database:create --if-not-exists
 docker exec symfony-backend php bin/console doctrine:migrations:migrate --no-interaction
@@ -3723,8 +3727,8 @@ Au premier passage sur le contenu actuel, l'atlas a remonté un vrai défaut : l
   spéciaux, cartes isolées.
 - `components/map/imageCarte.js` : un fond manquant ne fait plus planter. `require("…/" + id
   + ".png")` JETTE quand le fichier n'existe pas — une carte neuve cassait l'écran de jeu
-  (`Map.jsx`), le MapMaker et l'ancien onglet. `fondCarte(id)` renvoie `none` et l'atlas
-  affiche « Fond à peindre » avec le chemin attendu (`src/img/map/<id>.png`).
+  (`Map.jsx`), le MapMaker et l'ancien onglet. *(Remplacé le 28/11/2026, §43 : les fonds
+  sont servis par URL, l'atlas lit `carte.fond.present` et propose le dépôt.)*
 
 ⚠️ Le passage créé par « prolonger » est **actif immédiatement** : une carte neuve est
 praticable (décor par défaut, sans fond) dès sa création. Peindre avant d'annoncer.
@@ -3803,7 +3807,10 @@ recalculés.
   sert*, une source partagée n'apparaissant qu'une fois. Sources et usages sont rangés par
   barycentre de leurs items et posés à SA hauteur (repoussés seulement s'ils se
   chevauchent). Survoler un nœud allume ses liens ; `∅` marque un item sans source.
-- **Fiche** (`FicheItem`) : sources avec chance, condition de métier et LIEUX (liens vers
+- **Fiche** (`FicheItem`, panneau de 460 px depuis le 25/11/2026) : EN TÊTE, ce que l'item
+  fait — caractéristiques d'un équipement (`caracteristiques` du catalogue, lues dans
+  `equipement_caracteristique`), effet et durée d'un consommable (`effetsItem` dans
+  `itemModele`), avec un avertissement s'il n'en a aucun ; puis sources avec chance, condition de métier et LIEUX (liens vers
   l'atlas du monde `?carte=`), usages, liens vers le maker qui édite chaque source.
 - **Formulaires** (`FormulairesItem`) : objet/ressource, consommable, butins (« ≈ 7 combats
   sur 10 » plutôt qu'un pourcentage nu, lieux du monstre choisi).
@@ -4330,3 +4337,903 @@ placement, même épuisé, notamment pour le MapMaker. Aucun changement de conte
 
 Validation : tests React de population vide, repop sur place, dernier coup, épuisement
 par autrui, départ pendant une requête et sélection manuelle ; contrôle TypeScript mobile.
+
+## 33. Premier voyage à Limuren — 25/11/2026
+
+Huit quêtes installées et reliées : tutoriel « La sève noire », récolte et fabrication facultatives,
+transport des graines, observation des arbres chez Silas, prélèvement au pont chez Orrin, enquête de Dezelle
+et provisions de Marin. Guide, placements, budgets,
+reprise des parties existantes et validation : `docs/PARCOURS_LIMUREN.md`.
+
+Le nouvel `ActionType::EQUIPER_EQUIPEMENT` (17) vérifie le port réel de la pièce sur le joueur,
+sans consommer l'objet. Le QuestMaker et le journal exposent cette condition. Les armes de départ
+sont désormais 2 (archer), 24 (guerrier), 25 (sorcier), 26 (moine) ; les récompenses des actions de
+classe ne donnent plus un second arc ni l'ancien montant de démonstration. Le tour guidé web
+est facultatif ; un repère initial conduit vers Leopold.
+
+Import transactionnel rejouable : `scripts/install-parcours.php` (simulation par défaut, `--apply`
+pour appliquer). Le seed exporté reste la source partagée. Aucune migration de schéma, aucun reset
+de compte ou de quête accomplie. Les ids des anciennes étapes de Leopold et Dezelle sont conservés.
+
+## 34. Points d'action, XP de combat et courbe de niveaux — 25/11/2026
+
+Lot 0 de `docs/BOUTIQUE_PLAN.md`. Vendre un jour des PA supposait qu'ils soient exigés.
+
+### 34.1 Ce qui était cassé
+
+- **La régénération remplissait la réserve d'un coup.** `LEAST(action_point + ?, ?)` avec des
+  paramètres liés en CHAÎNES (défaut de DBAL) : MySQL compare alors lexicographiquement, et
+  `LEAST(85, '600')` vaut `'600'`. Toute réserve entre 51 et 89 PA (61 à 79 PM) repassait au maximum
+  à l'heure pile. Paramètres désormais typés ENTIERS.
+- `POST /joueur/attack/monster` ne vérifiait ni PA, ni maîtrise du sort, ni carte, ni portée ;
+  `POST /joueur/spell/self` ne coûtait rien.
+- Chaque coup rapportait 180 à 240 XP quels que soient le sort et l'adversaire, et soigner un joueur
+  en pleine forme 120 XP sans risque.
+- Une forte armure rendait la riposte négative : frapper un monstre faible soignait.
+- `deploy/coolify/scheduler.sh` ne lançait pas `app:monstres:repop`.
+
+### 34.2 Énergie
+
+`EnergieService` est l'**UNIQUE débit de PA** et l'unique règle de régénération ; chiffres dans
+`EnergieConfig`. Le débit est un UPDATE conditionnel (`action_point >= coût`), dans la transaction de
+l'appelant : c'est lui qui refuse, `peutPayer()` n'est qu'un refus anticipé. L'entité est ensuite
+resynchronisée **sans devenir sale** (`setOriginalEntityProperty`), sinon un flush ultérieur
+réécrirait une valeur absolue et effacerait une régénération. Au-dessus du maximum, la régénération
+s'arrête et ne retire rien. Les PM gardent leurs deux débits sous verrou pessimiste.
+
+`CombatMonstreService` est l'unique porte des sorts du monde ouvert hors duel (monstre, soi). Les
+refus partent AVANT la transaction : une exception levée dedans ferme l'EntityManager. La portée se
+mesure depuis toutes les cases du groupe (`carte_carreau.monstre_carreau_id`), pas depuis
+`monstre_carreau.carte_carreau_id` qui n'en nomme qu'une. Un bienfait refusé n'est pas facturé. Boss
+et monstres d'instance exigent désormais aussi un sort d'attaque maîtrisé.
+
+### 34.3 XP d'un coup (`XpCombatConfig`)
+
+`200 × coût en PA × maîtrise × adversaire` (× 1,4 pour un boss).
+
+- **Maîtrise** = 40 % fixes + 60 % × dégâts tirés / potentiel. Le potentiel est la plus HAUTE des deux
+  bornes du sort pour ce joueur (`SpellService::lancer`). Ne prendre que la borne principale
+  récompenserait l'extrême inverse (tout en secondaire = petits coups « parfaits »). Tir rapide,
+  200 points : 199/1 → 373 dégâts, facteur 0,72 ; 70/130 → 266 dégâts, 0,97 ; 1/199 → 38 dégâts, 0,46.
+- **Adversaire** = √(puissance / (4 + 0,8 × niveau)), borné à [0,25 ; 1,25]. Le bestiaire ne porte
+  pas de niveau, la puissance en tient lieu.
+- **Soin à autrui** : 120 × coût × soin rendu / potentiel ; 0 sur une cible en pleine forme.
+- **Mort** : 9 % du palier, SANS plafond (arbitrage de l'auteur) : 28 PA au niveau 50, 106 au niveau
+  100. Juste après une montée de niveau elle laisse une dette (XP négative) ; le niveau ne se perd pas.
+
+La réponse des attaques gagne `maitrise` (pourcentage), clé AJOUTÉE au contrat partagé (§21.13 bis).
+
+### 34.4 Courbe (`CourbeExperience`)
+
+`10 000 + 700 (n−1) + 0,16 (n−1)³`, à la centaine. Repères arbitrés à un an : 101 (ordinaire : 60 %
+de ses PA, 160 XP l'un), 129 (tous ses PA à 200 XP), 140 (plus gros payeur, ×1,31). Le terme cubique
+laisse filer le début puis resserre : c'est lui qui rapproche ces trois profils. La table `niveau` est écrite depuis la formule par
+`app:niveaux:recalculer --appliquer` (puis `content-dump.sh`). Aucun niveau perdu : `niveau_joueur`
+porte l'XP acquise DANS le niveau. Le premier palier reste à 10 000, ce que la première quête offre.
+
+### 34.5 À surveiller
+
+- Le bestiaire placé saute de la puissance 28 à 155 : vers le niveau 50, les libellules rapportent
+  environ 0,8 et le loup 1,25. Les monstres intermédiaires existent en base, sans placement.
+- `POST /joueur/caracteristiques/update` accepte n'importe quelle répartition sous le plafond : on peut
+  passer librement d'une répartition d'XP à une répartition de dégâts.
+- Le guide public et le tour guidé web citent 600/800/10/20 en toutes lettres.
+
+Tests : `XpCombatConfigTest`, `EnergieApiFunctionalTest`, et adaptation de ceux qui frappaient avec
+un sort d'une autre classe ou de loin.
+
+### 33 bis. Révision narrative et départ en mission — 25/11/2026
+
+Le parcours de §33 explique désormais le monde et le réveil du personnage, sans coordonnées dans
+les dialogues. Ysée et Eolan sont au bois de Hal, Maëlle dans le quartier des artisans de Limuren.
+Les quatre classes reçoivent cinq pièces à petits bonus +1/+2, en complément de leur arme. Marin fournit 40 or et six
+potions avant une étape autonome vérifiant réellement le niveau 4. Détails : `docs/PARCOURS_LIMUREN.md`.
+
+`ActionType::PARTIR` (18) est une action sans condition, proposée dans le QuestMaker. Après succès,
+`QuestProgressionService` répond `closeDialogue: true` ; web et mobile ferment la modale après avoir
+traité récompenses et rafraîchissement. L’avancement et la photo des compteurs restent entièrement
+serveur. Les anciennes étapes gardent leurs ids ; des étapes de demande sont insérées avant elles.
+Aucune migration de schéma. La formule des sorts, y compris le −20, est inchangée.
+
+## 35. Boutique et lucioles, lot 1 — 25/11/2026
+
+Lot 1 de `docs/BOUTIQUE_PLAN.md` : tout se joue et s'équilibre sans un euro. Les lucioles ne
+s'obtiennent que par crédit manuel d'un administrateur ; aucun paiement n'est branché.
+
+### 35.1 Les pièces
+
+| Pièce | Rôle |
+|---|---|
+| `LucioleService` | unique mutation de `luciole_compte` et `luciole_mouvement`, SQL natif sous verrou, transaction exigée (`LogicException` sinon) |
+| `BoutiqueService` | catalogue et achat ; `motifDeRefus` partagé par les deux ; verrou joueur puis compte, toujours dans cet ordre |
+| `BoutiqueEditorService` | articles (désactivés, jamais supprimés : les achats citent leur code) et ajustements manuels |
+| `EnergieService::crediterPa/Pm` | UPDATE conditionnel : refuse tout débordement, un achat ne se perd pas dans le plafond |
+| `BoutiqueConfig` | parité, plafonds, garde de tête — hors de portée de l'écran d'admin |
+
+### 35.2 Règles
+
+- **100 lucioles = 1 €**, prix multiples de 50, euros affichés à côté de chaque prix.
+- **Deux soldes** : les `offertes` partent avant les `achetees`. Une reprise d'administration ne
+  touche que les offertes.
+- **Plafond par effet** sur 7 jours glissants (180 PA, 360 PM), tous articles confondus, en plus de
+  la limite de l'article : ajouter une seconde fiole n'ajoute pas un PA par semaine. C'est ce qui
+  tient le ×1,31 de `BOUTIQUE_PLAN.md` §1.
+- **Garde de tête** : pas de PA pour les 3 premiers du classement d'expérience (les PM, si). Un compte
+  `hors_classement` n'a pas de rang et y échappe : c'est un statut d'équipe.
+- Effet immédiat, rien dans le sac. `prixAttendu` périmé ou article retiré = 409 ; refus = 400.
+- `boutique_achat` fige code, nom, effet, valeur et prix, sans clé étrangère vers l'article.
+
+### 35.3 Écrans
+
+Web : entrée « Boutique » du `SideMenu` (`modals/boutiqueModal/`, patron hôtel des ventes), jamais
+ouverte d'office. Admin : `/administration/boutique` (articles, crédit d'un joueur, grand livre). Le
+joueur lit le motif d'un crédit, pas l'auteur. Pas d'écran mobile (lot 4).
+
+### 35.4 Vérifié
+
+`BoutiqueApiFunctionalTest` (16 tests). Cinq achats simultanés sur un solde qui n'en permettait qu'un :
+un seul est passé, une seule ligne de grand livre.
+
+### 35.5 Reste à faire
+
+Gagner des lucioles en jeu : le jeu n'a que des quêtes uniques, une quête hebdomadaire demande une
+règle de répétition. Puis Pacte et tenues (lot 2), comptes et paiement (lot 3), mobile (lot 4).
+
+## 36. Pacte de la forêt et garde-robe, boutique lot 2 — 25/11/2026
+
+### 36.1 Le Pacte
+
+Trente jours pour 500 lucioles, sans reconduction. `EnergieConfig` porte deux barèmes :
+
+| | Sans | Avec |
+|---|---:|---:|
+| PA / PM par heure | 10 / 20 | 12 / 24 |
+| Réserve PA / PM | 600 / 800 | 900 / 1 200 |
+
+Plus un cosmétique par mois et un pseudo couleur de luciole. C'est une **date de fin**
+(`user.pacte_jusqua`), pas un état : à son terme, `EnergieService::regenerer` range le joueur dans
+l'autre groupe, sans tâche ni bascule. Rien n'est confisqué — au-dessus de la réserve ordinaire, la
+régénération s'arrête, elle ne retire pas. Renouveler ajoute les jours à la suite, dans la limite de
+90 jours d'avance (`BoutiqueConfig::PACTE_AVANCE_MAX_JOURS`).
+
+### 36.2 La garde-robe
+
+`cosmetique` (contenu) : tenues et titres, sans effet de jeu. `cosmetique_joueur` (runtime) : ce qu'on
+possède, en `INSERT IGNORE` sur un index unique. Ce qu'on PORTE est sur `user.tenue` / `user.titre`,
+en valeur affichée et non en code : la carte les lit pour chaque joueur à chaque pas.
+
+Une tenue est un suffixe de fichier ; `scripts/generer-tenues.py` décline les dix sprites d'origine par
+recoloration (étoffe, parure, lin, blanc ; peau, contours et armes inchangés). Ajouter une tenue = une
+entrée dans ce script, une ligne `cosmetique`, un article. Les titres, eux, se créent en admin ; leur
+texte ne se réécrit pas, des joueurs le portent.
+
+Cadeau du mois : `cosmetique.mois_pacte = 'AAAA-MM'`, remis à l'achat et par `app:pacte:cadeaux`
+(horaire, rejouable). Titres posés de novembre 2026 à février 2027 : **penser à la suite**.
+
+### 36.3 Écrans
+
+Boutique web en quatre onglets (Énergie, Pacte, Apparence, Historique) ; l'onglet Apparence est aussi
+la garde-robe. Tenue, titre et couleur se voient sur la carte, en donjon, et le titre au profil ; mobile :
+tenue, couleur du pseudo, titre au profil et sur la fiche d'autrui — **sans écran pour les changer**
+(lot 4). Son propre sprite venant d'une fiche chargée une fois, la boutique publie
+`joueurState.apparence`, que `Map.getJoueur` superpose.
+
+### 36.4 Écarts avec le plan
+
+La « seconde tenue mémorisée » est abandonnée : changer de tenue est libre et instantané. La table
+`abonnement` attendra le paiement réel (lot 3), elle n'aurait rien porté.
+
+## 37. Comptes : adresse vérifiée, mot de passe oublié, âge — 25/11/2026
+
+Première moitié du lot 3 de `docs/BOUTIQUE_PLAN.md` : on ne vend rien à un compte irrécupérable.
+
+### 37.1 Ce qui tient la prise de compte
+
+- **Jetons** (`jeton_compte`) : 32 octets aléatoires, seule leur empreinte SHA-256 est stockée. Usage
+  unique par UPDATE conditionnel ; en demander un périme le précédent ; 48 h pour une adresse, 1 h pour
+  un mot de passe ; trois emails par heure, par compte et par type.
+- **Le jeton prouve l'adresse à laquelle il est parti** (`jeton_compte.email`), pas celle du compte : un
+  lien d'oubli envoyé à l'ancienne adresse meurt quand elle change.
+- **Changer d'adresse** demande le mot de passe, n'a d'effet qu'à l'ouverture du lien, et prévient
+  l'ancienne. Le JWT désignant le compte par son email, la session est à refaire.
+- **Changer de mot de passe ferme les sessions** : `mot_de_passe_change_le` périme les JWT antérieurs.
+  Le joueur qui change le sien reçoit un jeton neuf.
+- **Oubli** : même réponse que l'adresse existe ou non, y compris quand le compte est trop sollicité.
+- **Liens** : construits sur `APP_FRONT_URL`, jamais sur l'en-tête `Host` ; jeton dans le fragment, retiré
+  de la barre d'adresse sitôt lu. Confirmer demande un CLIC : les antivirus de messagerie ouvrent les liens.
+
+### 37.2 Âge
+
+`user.date_naissance`, renseignée une fois, jamais exposée. 15 ans pour s'inscrire, 18 pour recharger
+(`CompteConfig`). Facultative côté API (anciennes versions mobiles, scripts), demandée par les écrans :
+sans elle le compte joue mais ne rechargera pas. `CompteService::motifDeRefusRecharge` réunit les trois
+conditions et attend le paiement.
+
+Les comptes existants ne sont bloqués par rien : jouer ne demande ni adresse confirmée ni âge. Les
+nouveaux mots de passe font 8 caractères au moins, les anciens restent valables.
+
+### 37.3 À poser en production (`runtime.env`)
+
+```
+MAILER_DSN=smtp://utilisateur:motdepasse@serveur:587
+MAILER_FROM="Alcazan Forest <ne-pas-repondre@votre-domaine>"
+APP_FRONT_URL=https://votre-domaine
+```
+
+Sans elles rien ne casse, mais **rien ne part**. Vérifier SPF et DKIM du domaine, sinon les messages
+finissent en indésirables. En développement le lien est écrit dans `var/log/dev.log` (jamais ailleurs).
+
+### 37.4 Écrans
+
+Web : `/mot-de-passe-oublie`, `/reinitialiser`, `/verifier-email`, date de naissance à l'inscription, et
+l'onglet « Options » du profil, vide jusqu'ici, devenu « Compte ». Un 401 en cours de jeu ramène à la
+connexion (`authAPI.surveillerLaSession`) au lieu de laisser un écran muet. Mobile : date à l'inscription
+et demande de lien ; le choix du mot de passe se fait dans le navigateur.
+
+### 37.5 Limite des essais de connexion
+
+`EssaisConnexionService`, branché sur le pare-feu `login` SEUL (`EssaisConnexionListener`, attribut
+`dispatcher` de `services.yaml` : le pare-feu `api` émet les mêmes événements à chaque requête). Sur 15
+minutes : 5 essais ratés par couple (compte, IP), 30 par IP. Le couple, et non le compte seul, pour que
+personne ne verrouille autrui en se trompant exprès. Réussir efface l'ardoise du couple, pas celle de
+l'IP. Un essai refusé ne prolonge pas l'attente. Réponse 429 avec une phrase et `Retry-After`. Les
+actions qui redemandent le mot de passe (page Compte) ont la même limite, avec une clé à part.
+
+⚠️ **L'IP vient du proxy** : `framework.trusted_proxies` (réseaux privés par défaut, `TRUSTED_PROXIES`
+pour changer), `X-Forwarded-For` seul. Le compteur par IP ne s'applique qu'à une adresse PUBLIQUE : avec
+un proxy mal déclaré tous les joueurs partageraient la sienne, et trente erreurs fermeraient le jeu à
+tout le monde. Si en production les connexions semblent toutes venir d'une adresse privée, la limite
+par IP est sans effet : vérifier que le proxy transmet `X-Forwarded-For`.
+
+Pas de limite par compte seul : une attaque répartie sur beaucoup d'adresses reste possible.
+
+### 37.6 Suppression de compte
+
+Demandée avec le mot de passe, exécutée 7 jours plus tard (`DELAI_SUPPRESSION_JOURS`), annulable d'ici
+là en jouant. `app:comptes:purger` (horaire) est le SEUL chemin : sans planificateur, personne n'est
+jamais effacé. `SuppressionCompteService` **anonymise** la ligne `user` au lieu de la détruire (quarante
+tables y pointent, plusieurs racontent la partie d'autrui) et efface ce qui est personnel : adresse,
+pseudo, naissance, description, messages envoyés et reçus, contacts, historique, jetons, cosmétiques,
+solde de lucioles. `luciole_mouvement` est conservé (comptabilité). Guilde, échanges, ventes, donjon :
+par LEUR service ; une baronnie passe au plus gradé, au plus ancien. Un compte d'administration ne se
+supprime pas depuis le jeu.
+
+À savoir : les sauvegardes de `backups/` et l'historique en clair d'AUTRES joueurs peuvent encore citer
+l'ancien pseudo ; `evenement_jeu`, lui, joint le pseudo et devient donc anonyme aussitôt. **Au lot
+paiement, rembourser les lucioles ACHETÉES avant d'effacer le solde.**
+
+## 38. Notifications web RPG — 25/11/2026
+
+`components/common/toast/GameNotifications.jsx` porte l'unique `ToastContainer`, monté dans
+`index.js` : position haute centrée, trois messages visibles au plus, apparitions douces,
+fermeture accessible, pause au survol et en arrière-plan. Les appels existants à `toast.*`
+restent compatibles. Le module SCSS habille les classes Toastify uniquement sous son hôte,
+avec les tokens du jeu et des sceaux SVG (aucun téléchargement d'image).
+`ProgressionHost` utilise `AchievementNotification` / `achievementOptions` pour les succès :
+trophée, titre Cinzel, noms des exploits et durée de 6,5 secondes (4,5 secondes autrement).
+Les animations d'entrée/sortie respectent `prefers-reduced-motion`.
+Vérification : build CRA réussi (avertissements existants), aperçu statique des cartouches
+succès et manque de PA vérifié dans le navigateur ; pas de déclenchement d'action en jeu.
+
+## 39. Retour de combat web — 25/11/2026
+
+`CombatFeedback` est monté une seule fois dans `MapPage`, juste avant la barre de sorts.
+`Spell` publie `annoncerCombat` dès la réponse réussie d'une attaque (joueur, monstre,
+boss ou renfort), avant le rafraîchissement de cible. Le composant affiche les dégâts/soins,
+la riposte et le gain `experience` du serveur : jamais une différence de jauge, incorrecte
+lors d'un changement de niveau. Les chiffres flottent pendant 1,9 s. Le bilan visuel persistant a été retiré : son
+hôte a une hauteur nulle pour ne jamais redimensionner la carte. Un résumé hors écran
+reste disponible aux lecteurs d’écran ; l’animation est inchangée. Les événements successifs identiques relancent l'animation ; le timer est remplacé
+et nettoyé au démontage. L'affichage ne capte aucun clic et respecte la réduction d'animations.
+Les soins ciblés utilisent `soin` ; les sorts sur soi conservent leur affichage existant
+(leur réponse ne fournit pas de montant structuré de soin). Aucun contrat API modifié.
+Tests ciblés : changement de niveau, coups identiques successifs, soin et XP nulle.
+
+## 40. Progression, économie et guildes — 25/11/2026
+
+Plan d'origine : `docs/PROGRESSION_ECONOMIE_GUILDES_PLAN.md`. Chiffres et hypothèses :
+`docs/SIMULATION_PROGRESSION.md`. Cinq systèmes, chacun derrière un interrupteur serveur.
+
+### 40.1 Ce qui leur est commun
+
+- **Écriture en SQL natif**, une table = un service. Les entités de ces tables ne servent qu'au schéma.
+- **Ordre des verrous** (à respecter partout, sinon interblocage) :
+  `joueur_guilde` → `guilde_projet` → `user` → bon/quota ; `user` → `banque_compte` ;
+  annonce HDV → users par id croissant ; instance ou boss → users.
+- **`RequeteRejouableService`** : une action volontaire porte un `requestId`
+  (`<horodatage ms>-<aléa>`). Même clé = même réponse rejouée, sans second effet ; clé d'une autre
+  action → 409, plus vieille que 6 jours → 409, mal formée → 422. Un refus libère la clé. Rétention
+  7 jours. Couvre les trois attaques, le renfort de donjon, la banque, les dons, les bons, les reliques.
+  Clients : `posterUneFois` (web `services/progressionRequete.js`, mobile `core/requete.ts`) reprend
+  avec LA MÊME clé quand la réponse manque, jamais après un refus.
+- **Refus** : `RefusException` → `{code, message, error, etat?}` par le trait `RepondRefus`.
+- **Récompense figée** : `RecompenseService::figer` met en JSON `{or, items, cosmetiques}` à l'obtention ;
+  `distribuerFigee` la remet. Modifier une fiche ne change jamais un droit déjà acquis.
+- **Interrupteurs** : `InterrupteurService` (enum `Systeme`, tout ouvert par défaut). Fermer interdit les
+  nouveaux engagements, jamais un retrait d'or ni la réclamation d'un droit.
+- **Nouvelles** : `ProgressionPublisher` accumule, `NotificationProgressionSubscriber` publie sur Mercure
+  à `kernel.terminate`, donc après le commit (`succes.obtenus`, `guilde.chantier`, `butin.decouverte`).
+  Purement informatif : chaque écran relit l'état. `EchangeHost` (web et mobile) porte le flux.
+- **Planificateur** : toutes les 15 min `app:banque:regler` et `app:hdv:statistiques`, chaque heure
+  `--purger`. `tache_exploitation` garde le dernier succès ; l'écran Économie alerte sur un retard.
+- Aléa par l'interface `Tirage` : les tests injectent leur générateur, jamais de test probabiliste.
+
+### 40.2 Livre des exploits
+
+`succes_definition` / `succes_palier` sont du contenu. `SuccesService` constate,
+`SuccesReclamationService` remet, `SuccesLivreService` lit. Les mesures viennent de `joueur_compteur`,
+`joueur_cumul`, des quêtes et des états courants (`MesureSucces`, `TypeConditionSucces`).
+
+- **Or d'aventure** (`TypeCumul`) : seulement l'or marqué comme tel par `OrigineRecompense` (quêtes,
+  coffres, butin). Ni don, ni vente, ni remboursement, ni intérêt, ni récompense de succès.
+- PvP : une victoire ne compte que si elle est éligible (pas de feu ami, pas de farm, victime de niveau
+  suffisant) ; l'anti-farm reste mesuré tôt et appliqué tard (§21.11).
+- `app:succes:reconcilier [--simulation] [--joueur=]` rattrape les vétérans et ne retire jamais rien.
+- Trois suivis, trois exploits montrés sur le profil. Les points de prestige ne se dépensent pas.
+
+### 40.3 Banque des Racines
+
+Une quête d'Octave (PNJ `type = 'banque'`) et le niveau 10 ouvrent un compte. Taux commun tiré une
+fois par jour UTC et gardé dans `banque_jour` : jamais retiré au sort. Intérêt = **plus bas solde du
+jour** × taux, plafonné à 100 000 or rémunérés, fractions conservées au dix-millième. Retraits libres.
+
+- `BanqueReglementService` règle les jours clos ; le paresseux (à la lecture) et la commande donnent le
+  même résultat, 30 jours d'absence ou 30 règlements. La clé unique `(compte, jour)` empêche un second intérêt.
+- `banque_mouvement` est un grand livre append-only. Les soldes voyagent en CHAÎNE (BIGINT) : ne jamais
+  passer par `Number()` pour les afficher.
+- ⚠️ En REPEATABLE READ, le jour écrit par un autre processus est invisible : `jour($date, fraiche: true)`
+  lit en `FOR SHARE`, et `materialiser()` s'exécute hors transaction.
+- **Le barème est un paramètre d'exploitation, hors du seed** : `app:banque:bareme [fichier]` simule,
+  `--publier [--effet=AAAA-MM-JJ]` publie. **Sans barème publié la banque reste fermée** : à faire sur
+  chaque environnement. Un changement ne vaut que pour l'avenir.
+- La richesse du classement = bourse + compte ; les catégories portent une `definition` affichée.
+
+### 40.4 Bastion et bons de service
+
+Un chantier à la fois par guilde, en étapes ; un besoin est un objet, de l'or ou des **bons**. Le bon
+est un petit objectif réel lu sur les compteurs depuis son acceptation, rien n'est consommé ; trois par
+semaine et par JOUEUR (quitter et rejoindre une guilde ne recrée pas le quota).
+
+- `GuildeProjetService` est l'unique machine à états. Un don excessif est REFUSÉ sans rien prendre, le
+  dernier apport ferme l'étape une seule fois. Le projet est figé au lancement (`guilde_projet.fige`).
+- À l'achèvement, chaque contributeur reçoit un droit DURABLE, même parti ou exclu.
+- Dissoudre abandonne le chantier en cours : dons non rendus, pas de récompense — l'écran le dit.
+- `guilde_projet` n'a pas de FK vers `guilde` (l'histoire survit) : `guilde_active_id` porte l'unicité.
+- Illustrations : `public/img/guilde/<visuel>.png` (`scripts/generer-images-progression.py`).
+
+### 40.5 Reliques et souvenirs
+
+Le tirage est attaché à une occurrence (`butin_exceptionnel_droit` unique) : une répétition réseau n'en
+donne pas un second, le dernier monstre d'un groupe et son retour sont deux occurrences. Un boss ne tire
+qu'à l'ouverture de son coffre. La chance (1/2 000) est affichée, aucune pitié cachée. Remise
+impossible (bourse pleine, objet retiré du jeu) : le droit attend dans le livre. Une relique se vend ou se consomme pour un
+cosmétique ; consommer la détruit. Les **souvenirs** (un tous les dix monstres de la collection, cent à
+échanger) mènent à un autre cosmétique, sans chance ni achat.
+
+### 40.6 Prix observés
+
+`hdv_transaction` est écrite DANS la transaction de l'achat ; `hdv_stat_jour` en dérive. Moyenne
+pondérée par unité, médiane, volumes sur 7 et 30 jours, et **rien** sous 10 ventes, 5 acheteurs et
+5 vendeurs. Une annonce invendue ne compte pas. Les comptes techniques sont écartés. Les exclusions se
+font dans l'administration, avec motif et auteur. `--complet` ne remonte pas avant la plus vieille
+observation conservée (180 jours), sinon il effacerait des agrégats qu'on ne sait plus refaire.
+
+### 40.7 Administration et mesures
+
+Succès, Reliques, Chantiers, Économie. Une fiche publiée et référencée se suspend ou s'archive mais ne
+s'efface pas. L'écran Économie rassemble masse monétaire, intérêts du grand livre, dons, marché,
+découvertes, retour J1/J7/J30 avec effectifs, interrupteurs et retards du planificateur. Suppression de
+compte : banque fermée, contributions gardées sous identité anonyme (`SuppressionCompteService`).
+
+### 40.8 Mobile
+
+Écrans `exploits` et `banque`, onglet Bastion de la guilde, prix observés dans l'hôtel, comptoir
+d'Octave dans le dialogue PNJ, vitrine sur la fiche d'un joueur, nouvelles en toasts. Écarts : pas de
+panneau permanent d'objectifs suivis (paysage), pas d'administration, donjons toujours non portés.
+
+### 40.9 Mise en service
+
+```bash
+docker exec symfony-backend php bin/console doctrine:migrations:migrate
+./scripts/content-load.sh
+docker exec symfony-backend php bin/console app:hdv:statistiques --reprendre
+docker exec symfony-backend php bin/console app:succes:reconcilier --simulation
+docker exec symfony-backend php bin/console app:succes:reconcilier
+docker exec symfony-backend php bin/console app:banque:bareme --publier
+```
+
+Tests : `SuccesApiFunctionalTest`, `BanqueApiFunctionalTest`, `BanqueReglementCalculTest`,
+`ChantierGuildeApiFunctionalTest`, `HdvStatistiquesApiFunctionalTest`, `ButinExceptionnelFunctionalTest`,
+`ConcurrenceProgressionTest` (vrais processus concurrents). Suite complète :
+`php -d memory_limit=-1 vendor/bin/phpunit` (128 Mo ne suffisent plus).
+
+### 39.1 Adaptation mobile — 25/11/2026
+
+`alcazan-app/src/game/hud/CombatFeedback.tsx` rend uniquement les chiffres flottants,
+pendant 1,9 s, au-dessus des commandes (safe area incluse), sans panneau persistant ni
+impact sur la caméra. `combatEvents.ts` émet une occurrence distincte pour chaque réponse
+réussie depuis `SpellSlotButton`, même pour deux coups identiques. L'abonnement suit le
+focus de la carte ; minuteur et résultat sont effacés à sa sortie. Le gain vient de
+`experience`, les soins ciblés de `soin`. La taille baisse sur écran paysage court et le
+réglage système de réduction des mouvements est respecté.
+
+`ToastProvider` porte l'habillage RPG natif : double bordure, dégradé sombre, sceau,
+barre de durée et fermeture au toucher. Deux messages visibles au plus, largeur maximale
+480 pt bornée aux safe areas. Les succès Mercure passent par `toast.achievement(noms)` :
+trophée, titre Cinzel et 6,5 s de lecture. Le placement mobile et `FullWindowOverlay` iOS
+sont conservés, ainsi que les messages de combat détaillés existants (butin, mort, etc.).
+Vérifications : TypeScript et lint ciblé sans erreur, événements de combat vérifiés
+(coups identiques, XP de changement de niveau, soin, valeurs invalides, désabonnement),
+exports Expo iOS et Android réussis. Rendu sur appareil natif restant à vérifier.
+
+## 41. Navigation fantasy commune web / mobile — 26/11/2026
+
+Le menu devient un **Carnet d’aventure**. Trois accès rapides restent visibles : Inventaire,
+Quêtes et Sorts. Les autres destinations sont réparties en Personnage (Profil, Exploits),
+Aventure (Carte, Journal) et Vie du royaume (Artisanat, Établi, Marché, Banque, Guilde,
+Classement). « Marché » ouvre l'hôtel des ventes existant ; aucun endpoint ni comportement
+métier ne change. La Boutique conserve un pied distinct sur le web ; elle n'est pas ajoutée
+au mobile, où son écran n'est pas encore porté.
+
+- Web : sections visibles, grille à deux colonnes et raccourcis à trois colonnes dans
+  `SideMenu`. Les neuf modales existantes restent montées une fois, en dehors du panneau de
+  navigation. Le hook tutoriel `inventory-btn` est conservé, focus clavier visible et état actif.
+- Mobile : les trois familles sont des onglets, avec six destinations maximum par onglet.
+  Le panneau est borné à la largeur de l'écran et respecte la safe area ; les petites hauteurs
+  réduisent les tuiles et la zone centrale reste défilante. Réglage de croix et confirmation de
+  déconnexion conservés. L'entrée Carte ferme le tiroir, qui n'est monté que sur la carte.
+- Collection de 14 PNG transparents de 192 px, générés avec imagegen intégré :
+  `alcazan-front-prod/public/img/menu/fantasy-v1/`. Copies identiques embarquées dans
+  `alcazan-app/assets/images/menu-fantasy-v1/`, référencées par `require` statique pour ne pas
+  dépendre du réseau. Les anciennes images sont conservées pour les autres écrans.
+- Direction : cuir, parchemin, laiton et émail vert ; silhouettes distinctes, sans recadrage
+  circulaire. Les couleurs et polices des panneaux utilisent les tokens existants.
+- Prompts et aperçu : `output/imagegen/menu-fantasy-v1/` (`prompts.json`, `apercu.html`,
+  `direction-artistique.png`). La planche artistique est une intention ; `apercu.html` rend le
+  composant web réel avec interactions neutralisées pour la vérification visuelle.
+
+Vérifications : compilation web réussie (avertissements hors des fichiers modifiés), TypeScript
+mobile et lint ciblé réussis ; aperçu web inspecté à 340 px, fichiers PNG avec canal alpha et
+copies web/mobile identiques. Exports Expo iOS et Android réussis avec les assets embarqués.
+Pas de session de jeu authentifiée ni de validation sur appareil natif pendant ce changement. Aucun contenu de base de données modifié.
+
+## 42. Profil web compact — 26/11/2026
+
+`Profil` remplace ses deux colonnes étirées par une grille de panneaux indépendants, bornée
+à 1360 px : bandeau identité / affiliations / karma ; caractéristiques et métiers ; faits
+ d'armes et effets actifs. Les caractéristiques réunissent maintenant le total effectif
+(base + équipement + effets) et les contrôles de base : l'ancien panneau Statistiques, qui
+répétait ces données, est supprimé. Les boutons Réinitialiser / Valider suivent immédiatement
+les six caractéristiques, sans espace flexible. Les règles de répartition et APIs sont conservées.
+
+Les métiers n'ont plus de défilement imbriqué. À 1100 px et moins, les caractéristiques
+occupent toute la largeur ; à 760 px les panneaux s'empilent, puis les cartes de caractéristique
+passent à une colonne à 540 px. La variante modale web du même composant garde un seul
+conteneur de défilement et une grille adaptée à la largeur de la carte. Sous-navigation web
+réduite de 62 à 48 px. Application native inchangée.
+
+Validation : aperçu du composant réel avec données de démonstration inspecté sur ordinateur
+et écran étroit, sans débordement horizontal ; compilation CRA. Les écritures de points n'ont
+pas été exercées sur un compte joueur dans cette vérification visuelle.
+
+## Chance et coups critiques — 26 novembre 2026
+
+`ChanceConfig` porte les curseurs ; `ChanceService` lit la chance totale (points investis,
+équipement et buffs encore actifs) et effectue les tirages via `Tirage`. Aucun palier de
+classe et aucune modification de schéma. Une chance négative est ramenée à zéro.
+
+- **Critique** : base 1 %, multiplicateur de dégâts ×1,25, plafond absolu 5 %.
+  Bonus de chance = `3,5 × CHA / (CHA + 200)` points de pourcentage.
+  Bonus d’équilibre = `0,5 × (min(P,S)/max(P,S))^4` point, nul si les deux contributions
+  sont nulles. P/S sont les caractéristiques du sort multipliées par leurs coefficients,
+  sans les dégâts de base. Le bonus est symétrique et très faible hors équilibre.
+- **Un seul tirage** dans `SpellService::lancer`, avant l’armure, dégâts arrondis à
+  l’entier le plus proche après multiplication. PvP passe désormais lui aussi par ce
+  chemin ; monstres, renforts et boss l’utilisent déjà. `healPlayer` appelle avec
+  `attaque=false` : pas de soins critiques. Ripostes des monstres/boss et dégâts
+  périodiques/leviers/zones ne sont pas des attaques de joueur et restent inchangés.
+- **Maîtrise/XP** calculées sur le tirage brut, avant critique. Le potentiel et la
+  variation résiduelle `maximal - 20` ne changent pas. Une attaque critique ne donne
+  pas artificiellement 125 % de maîtrise.
+- Les réponses d’attaque ajoutent **`critique` (booléen)** et **`tauxCritique` (fraction,
+  0,01 = 1 %)** sans retirer de clé du contrat partagé. Web et mobile affichent
+  « Coup critique ! » dans le feedback de combat, y compris pour un coup fatal.
+- **Butin** : multiplicateur relatif `1 + 0,10 × CHA / (CHA + 200)`, plafonné à +10 %,
+  probabilité finale ≤100 %. Ce n’est pas +10 points de pourcentage : 1 % devient
+  1,05 % à 200 CHA, et tend vers 1,1 %. Zéro reste impossible, une garantie reste garantie.
+  Tirage à résolution d’un milliardième pour préserver les petits gains des rares.
+- `DeathService` applique la chance au butin ordinaire, monde ouvert et instances.
+  `ButinExceptionnelService` l’applique aux découvertes à la mort et aux coffres de boss,
+  en conservant droits, occurrences et protections contre les doubles remises.
+  `RecompenseService::tirerDansTable($table, $user)` réduit la part « rien » des coffres
+  classiques : à réussite, le choix garde les poids relatifs. Une table qui donne déjà
+  toujours une récompense ne donne pas davantage d’objets et ne favorise pas une entrée
+  arbitrairement. Quêtes garanties, récoltes, quantités et urnes de récompenses ne changent pas.
+- Les probabilités du catalogue admin restent les **taux de base**, sans la chance d’un
+  joueur. `ItemAtlasService` reconnaît maintenant la chance comme caractéristique utile.
+
+Repères pour un sort parfaitement équilibré : 0 CHA → 1,5 % de critique ; 50 → 2,2 % ;
+200 → 3,25 % ; 500 → 4 % ; 1000 → environ 4,42 %. Sans bonus d’équilibre, retirer 0,5 point.
+Les paramètres peuvent être ajustés dans `ChanceConfig` sans modifier le contenu du jeu.
+
+---
+
+## 43. Fonds de carte servis par URL — 28/11/2026
+
+Lot 1 du plan `docs/MAPMAKER_TUILES_PLAN.md` (éditeur de décor). Utile seul : **une carte
+peinte ou repeinte est visible en jeu sans redéployer le front.**
+
+- **Avant** : les fonds vivaient dans `alcazan-front-prod/src/img/map/<id>.png`, listés au
+  build par `require.context` — embarqués dans le bundle, donc figés jusqu'au déploiement.
+- **Maintenant** : `alcazan-front-prod/public/img/map/<id>.png` (38 fichiers déplacés par
+  `git mv`, md5 inchangés ; les anciens `public/img/map/1-3.png`, obsolètes, écrasés),
+  bind-monté sur le back (docker-compose) et ajouté à la règle nginx des images
+  administrables de `deploy/coolify/web.conf` (volume média d'abord, copie du build sinon).
+- `FondCarteService` est l'**UNIQUE écrivain de `carte.fond_version`** (nouvelle colonne,
+  défaut 0, migration `Version20261128005944`, dev ET test). Il dépose le fichier par
+  `ImageUploader` (collection `CollectionImage::CARTE`, dossier `map`, PNG seul, nom = id de
+  la carte, écrasé à chaque dépôt) PUIS incrémente la version — dans cet ordre : un échec
+  entre les deux laisse un cache périmé, jamais une version qui annonce un fichier absent.
+  Il refuse une image hors des proportions de la grille (3:2 ± 2 %, les captures historiques
+  recadrées à la main font 1294×866).
+- Route : `POST /api/admin/image/fond-carte/{carteId}` (ROLE_ADMIN, champ `image`) →
+  `{version, url}`. `CollectionImage::routeDediee()` fait refuser `carte` (et `equipement`)
+  par l'upload générique : le nom de fichier n'y est pas un slug et la version doit bouger.
+- **Présence = disque, version = base** : `MondeAtlasService` renvoie par carte
+  `fond: {present, version}` (`present` lu par `FondCarteService::cartesAvecFond()`, une
+  seule lecture du dossier) ; `/api/map/cases/data` porte `mapInfo.fondVersion`.
+- Front : `imageCarte.js` → `urlFond(id, version)` / `fondCarte(id, version)` /
+  `fondDeCarteAtlas(carte)`. La version ne sert qu'au cache (`?v=`). Un fond absent ne casse
+  plus rien (une `background-image` en 404 n'affiche rien) ; savoir s'il EXISTE est une
+  information serveur, jamais devinée côté client. La fiche d'une carte de l'atlas porte
+  « Déposer le fond » / « Remplacer le fond ».
+- Mobile : les 38 fonds restent EMBARQUÉS (version 0). `fondDeCarte(id, fondVersion)` passe
+  par le réseau dès que la version serveur diffère — sinon une carte repeinte resterait
+  l'ancienne jusqu'à la release suivante.
+- ⚠️ Correctif au passage : `consommables` manquait dans la règle nginx de production — une
+  icône de consommable déposée par l'admin tombait sur `location /` et ne se chargeait pas.
+- ⚠️ **Production** : le volume média de Coolify doit couvrir `img/map` côté API comme côté
+  web, comme les autres collections (configuration hors dépôt), sinon un fond déposé en prod
+  reste dans le conteneur de l'API.
+- Partage entre machines : un fond déposé atterrit dans `alcazan-front-prod/public/img/map`
+  (à committer dans le front) et sa version dans `carte` (`./scripts/content-dump.sh`).
+
+Tests : `tests/Service/FondCarteServiceTest.php` (dossier temporaire : en test, `public/img`
+du back est le vrai dossier du front), assertion `fond` dans `MondeAtlasApiFunctionalTest`.
+
+---
+
+## 44. Décor en tuiles : modèle et import RPG Maker — 28/11/2026
+
+Lots 0 et 2 du plan `docs/MAPMAKER_TUILES_PLAN.md`. Le décor des 38 cartes existe
+désormais EN TUILES dans la base ; le jeu affiche toujours le PNG (§43), que le moteur de
+rendu (lot 3) saura régénérer.
+
+**Source et correspondance (lot 0).** Projet `~/Documents/RPGMV/Project1` (**MV**). Le projet
+MZ a les mêmes cartes (sauf `Suncho2`, inutilisée) et les mêmes drapeaux, MAIS ⚠️ ses planches
+RTP (`Outside_B`, `Inside_B`, `Dungeon_A1`…) portent les MÊMES NOMS avec un AUTRE dessin : les
+cartes ont été peintes avec le RTP de MV. Importé depuis MZ, le rendu mettait des fenêtres à la
+place des arbres. Depuis MV, la carte 30 est identique AU PIXEL PRÈS à son fond historique, et
+les autres ne diffèrent que du recadrage manuel des captures. `seeds/decor-correspondance.json` (carte du jeu →
+`MapXXX.json`) a été établi automatiquement : couleur moyenne de chaque case reconstruite
+depuis les tuiles, comparée au fond du jeu réduit en 24×16 — appariement un pour un des 38
+cartes, cohérent avec les noms ; la 6 (écart de couleur élevé) est confirmée par les
+collisions. Cartes RPG Maker hors grille (`WORLD MAP` 52×40, `MAP041` 17×13) : ignorées.
+
+**Modèle.**
+- `tileset` (id = id du tileset RPG Maker, `nom`, `mode`, `images` = 9 noms de planche
+  A1…E, `drapeaux` = un entier par id de tuile) — `TilesetService`, UNIQUE écrivain, qui
+  range aussi les planches dans `alcazan-back-prod/assets/tilesets/` (HORS de `public/`,
+  versionnées dans le dépôt back, ajoutées au `.dockerignore` de l'API de prod).
+- `decor_carte` (`carte_id` UNIQUE, cascade à la suppression de la carte, `tileset_id`,
+  `couches` au format EXACT de RPG Maker, `version`, `source`) — `DecorCarteService`,
+  UNIQUE écrivain, ouvre sa transaction, verrou optimiste (`DecorPerimeException` → état
+  frais, pour le futur éditeur), valide la taille (6 × 16 × 24) et les bornes (tuiles
+  < 8192, ombres ≤ 15, régions ≤ 255).
+- Les deux tables sont du CONTENU (seed, environ +470 Ko).
+
+**Import.** `./scripts/decor-import.sh <projet> [--simulation] [--remplacer]` copie
+`data/`, `img/tilesets/` et la correspondance dans le conteneur, puis lance
+`app:decor:importer-rpgmaker` (`RpgMakerDecorImporter`, rapport ligne par ligne). Un décor
+déjà en base n'est PAS écrasé sans `--remplacer` : une fois l'éditeur en service, un
+réimport effacerait ce qui a été peint dans l'admin. Une planche identique n'est pas
+réécrite (git reste propre). Terminer par `./scripts/content-dump.sh` et committer
+`assets/tilesets/`.
+
+**Routes** (ROLE_ADMIN) : `GET /api/admin/decor/carte/{id}` → `{decor, tileset}` (couches,
+planches avec `disponible`, drapeaux) ; `GET /api/admin/decor/tileset/{id}/{A1…E}` → la
+planche PNG (privée). Une `<img>` ne porte pas le JWT : l'éditeur les chargera en blob.
+L'atlas porte `decor: {tilesetId, tileset, version, source} | null` par carte, et la fiche
+d'une carte affiche une section « Décor en tuiles ».
+
+⚠️ **Drapeaux de passage** : 9 tilesets sur 12 (tous sauf Extérieur, Intérieur, Donjon)
+n'en ont AUCUN de renseigné dans RPG Maker. Les collisions déduites du décor (lot 5)
+demanderont donc de les régler — dans RPG Maker puis réimport, ou dans l'éditeur.
+
+Tests : `tests/Service/DecorCarteServiceTest.php` (faux projet RPG Maker en dossier
+temporaire : import, non-écrasement, `--remplacer`, carte hors grille, verrou de version,
+bornes, nom de planche piégé).
+
+---
+
+## 45. Éditeur de décor : moteur, édition, collisions déduites — 28/11/2026
+
+Lots 3, 4, 5 et « prolonger avec décor » du plan `docs/MAPMAKER_TUILES_PLAN.md`. Écran :
+**Administration → Décor** (`/administration/decor?carte=<id>`), ouvert aussi depuis la fiche
+d'une carte de l'atlas (« Éditer le décor » / « Peindre un décor »).
+
+### 45.1 Moteur de rendu (lot 3) — `src/administration/decor/moteur/`
+
+- `tuiles.js` : plages d'ids, types, et les trois tables d'autotiles (sol 47 formes, mur 16,
+  cascade 4) **recopiées de `rmmz_core.js` v1.10** (`Tilemap`). Ne rien y « simplifier ».
+- `rendu.js` : `commandesDeDessin(couches, largeur, hauteur, drapeaux)` → liste de copies de
+  rectangles, PURE (testable sans navigateur) ; `dessiner(ctx, commandes, planches)` les exécute.
+  Ordre exact de `Tilemap._paintTiles` : couche du BAS de toute la carte, puis couche du HAUT
+  (tuiles étoile 0x10). Ombres = noir à 50 %. Eau animée figée sur sa première image. Bord de
+  comptoir (A2 + drapeau 0x80) reproduit.
+- **Validé sur les vraies cartes** : rendu des 38 décors comparé aux fonds historiques — la
+  carte 30 est **identique au pixel près**, les autres ne diffèrent que du recadrage manuel des
+  captures. C'est ce test qui a révélé que la source devait être le projet MV (§44).
+- `tailleRendu` : 48 px par case, 1152×768, sans rééchantillonnage (plus net et plus léger que
+  les captures de 1296×864 ; le jeu affiche en `contain`).
+
+### 45.2 Édition (lot 4)
+
+- `autotile.js` : la forme d'un autotile se DÉDUIT de ses voisins (ce que fait l'éditeur de
+  RPG Maker). Pour un sol, le quart nécessaire (intérieur, coin rentrant, bord, coin sortant)
+  est déduit puis cherché dans `TABLE_SOL` : la table reste la seule vérité. Hors de la carte :
+  PAREIL pour un sol, DIFFÉRENT pour un mur (RPG Maker y dessine l'arête) ; l'eau se raccorde
+  aux cascades. Mesuré sur les 38 cartes : 100 % des sols et cascades, 88 % des murs
+  retrouvent la forme de RPG Maker. ⚠️ `recalculerAutour` ne recalcule QUE les voisines du
+  genre modifié : une forme posée à la main dans RPG Maker n'est jamais retouchée sans raison.
+- `edition.js` : opérations PURES (nouvelles couches, l'entrée n'est jamais modifiée → annuler
+  = pile de versions) : pinceau / tampon multi-tuiles, rectangle, remplissage (4-connexe, un
+  autotile compté par genre), pipette, gomme, ombre par quart. Couche « auto » comme RPG
+  Maker : A → couche 1, B–E → 3 puis 4 ; la gomme auto retire la couche visible la plus haute.
+- `palette.js` : clic sur une planche → id (les planches A1–A4 sont montrées BRUTES, un clic dans
+  le bloc d'un autotile choisit son genre) ; `basculerPassage` (libre → bloqué → étoile, les 48
+  formes d'un autotile ensemble, autres bits conservés).
+- Page `DecorMakerPage` : outils, couche, vue (Décor / Fond publié / Superposition), surcouches
+  (grille, cases du jeu, collisions déduites), ⌘/Ctrl+Z / ⌘/Ctrl+Maj+Z, garde « modifications
+  non enregistrées ». **Deux actions distinctes** : « Enregistrer » écrit les couches
+  (`POST /api/admin/decor/carte/{id}`, `{tilesetId, couches, version}` → 409 + état frais si un
+  autre admin a enregistré entre-temps) ; « Publier le fond » enregistre PUIS rend le décor et
+  dépose le PNG par `FondCarteService` (§43) — c'est seulement là que les joueurs le voient.
+  Une carte sans décor propose de choisir un tileset ; changer de tileset réinterprète les tuiles
+  (confirmation).
+- Planches chargées en blob → `createImageBitmap` (une `<img>` ne porterait pas le JWT).
+
+### 45.3 Collisions déduites (lot 5)
+
+- `DecorCollisionService` (lecture + action explicite) : règle de `Game_Map.checkPassage` — de
+  la couche la plus haute à la plus basse, la première tuile tranche ; une case est bloquée si
+  ses QUATRE directions le sont (pas de passage directionnel en jeu). ⚠️ **Écart assumé : une
+  tuile étoile BLOQUE** (seule la tuile vide, id 0, reste transparente). RPG Maker la dessine
+  par-dessus le héros qui passe derrière ; ici elle est peinte SOUS lui (pas de couche
+  « dessus », §45.5) — y marcher, c'est marcher sur une cime. Vérifié en jeu le 28/11/2026 :
+  la règle de RPG Maker proposait de « libérer » toutes les cimes d'arbres ; avec les étoiles
+  bloquantes, les écarts avec les collisions peintes à la main tombent de 50 à 12 (carte 3),
+  75 → 12 (carte 2), 117 → 71 (carte 13), sans qu'aucune carte n'empire. Si la couche
+  « dessus » est faite un jour, revenir à la règle de RPG Maker. `GET /api/admin/decor/carte/{id}/collisions` compare au `is_usable` actuel ;
+  `POST` applique via `MapCaseEditorService::appliquerPraticabilite` (même filet : un id
+  étranger à la carte est ignoré). Cases PROTÉGÉES (passage, PNJ, interaction, boss) jamais
+  touchées. Calcul sur la version ENREGISTRÉE du décor.
+- `drapeauxRenseignes` : faux si le tileset n'a aucun passage — l'écran le dit au lieu de
+  proposer de « libérer » toutes les collisions peintes à la main. 9 tilesets sur 12 sont dans
+  ce cas : se règlent dans la palette, mode « Passages » (`POST /api/admin/decor/tileset/{id}/drapeaux`,
+  partiel, `TilesetService::modifierDrapeaux`). ⚠️ Réglage du TILESET : il vaut pour toutes ses
+  cartes, et un réimport `--remplacer` le réécrirait depuis RPG Maker.
+- Sur le contenu actuel (Extérieur, drapeaux RPG Maker) : ~50 écarts par carte avec les
+  collisions peintes à la main (souvent un arbre entier bloqué là où seul le tronc l'est) —
+  d'où l'aperçu des différences avant d'appliquer.
+
+### 45.4 Prolonger avec décor
+
+`WorldMakerPage.creer` : une carte créée par « prolonger » depuis une carte qui A un décor
+reçoit un décor de départ (même tileset, couvert du sol dominant de la voisine —
+`solDominant`). Un échec ici ne défait pas la carte (elle existe et est reliée) : il est signalé.
+
+### 45.5 Hors périmètre, à décider
+
+**Couche « dessus »** (tuiles étoile exportées dans un second PNG dessiné PAR-DESSUS les
+personnages, comme dans RPG Maker) : non faite. Elle touche le rendu du jeu (`Map.jsx`,
+`MapCanvas` mobile) et a un coût de lisibilité — pseudos, cibles et étiquettes passeraient sous
+les cimes. Décision de jeu, pas d'outillage.
+
+Tests : `moteur.test.js` (rendu, formes, édition, palette — 23), `DecorMakerPage.test.jsx`
+(fumée de la page entière, API et canvas simulés — 5), `DecorCollisionServiceTest`,
+`AdminDecorApiFunctionalTest` (403, 409, 400).
+
+
+## 46. Kit d'administration : créer du contenu plus vite — 28/11/2026
+
+Revue de tous les écrans de l'admin, orientée « vitesse de création ». Le markup et les
+styles changent ; les contrats d'API aussi peu que possible (trois ajouts, ci-dessous).
+
+### 46.1 Le kit (`src/administration/components/kit/`)
+
+| Pièce | Rôle |
+|---|---|
+| `AdminCatalog` (enrichi) | `loading` (« Chargement… » au lieu de « Aucun élément »), recherche sur nom **et** méta sans accents, puces `filtres` (`{cle, libelle, test}` — une puce à 0 est masquée), `renderActions(item)` (Dupliquer, Supprimer, liens), fiche choisie ramenée en vue dans le rail. |
+| `useSelectionUrl(param, defaut)` | Sélection dans l'URL (`?id=12`, `?id=0` = création) : F5 et liens d'outil à outil rouvrent la fiche. Patron de l'Item Maker (`?item=objet:12`). |
+| `BarreActions` / `BoutonKit` | Barre Enregistrer COLLANTE au bas du `<form>` (bouton `submit` : Entrée et clic suivent le même `onSubmit`, §15.1), désactivée pendant l'envoi ; actions secondaires à côté. Marges négatives prévues pour un panneau à 20 px de padding : `className` pour un autre contexte (`qm-barre`, `barre-dans-bloc`). |
+| `SelecteurListe` | Liste déroulante AVEC recherche (combobox, clavier ↑ ↓ Entrée Échap) : remplace les `<select>` de dizaines/centaines d'entrées. Entrée ne soumet jamais le formulaire parent. |
+| `SelecteurItem` | `SelecteurListe` sur le catalogue de l'Item Maker (clé `type:id`, nom, vignette via `itemModele.imageItem` → `itemUtils.itemImage()`), `types` et `filtre` pour restreindre. |
+| `catalogueItems()` | Le catalogue de l'Item Maker chargé UNE fois par page (dix sélecteurs = un appel) ; `rafraichirCatalogueItems()` pour le relire. |
+| `copie.js` | Duplications PURES, testées (`copie.test.js`) : rien n'est créé en base avant « Créer ». |
+
+Toutes les règles du module sont préfixées `:global(.main-administration-page)` : sinon les règles
+globales `.main-administration-page button/input` (0,1,1) d'`admin.scss` les écrasent.
+
+### 46.2 Ce qui a changé, écran par écran
+
+- **Monstres** : fiche ouverte après création (le back renvoie `{"id"}`), Dupliquer, sélection dans
+  l'URL, fiche enrichie du **butin** (lu dans le catalogue de l'Item Maker, liens vers chaque item)
+  et des **lieux** (liens vers le Map Maker), filtres « Sans butin / Sans image », champs chiffrés
+  en ligne avec aide.
+- **PNJ** : idem (création → fiche, Dupliquer, URL), le « type » devient un **rôle expliqué** avec
+  lien vers l'éditeur qui le complète (Quest Maker, ShopMaker, Artisanat) ; `banque` manquait à la
+  liste (l'éditer ne permettait pas de le choisir) ; filtres par rôle.
+- **Quest Maker** : choix de la quête par recherche (au lieu d'un `<select>`), Dupliquer, URL,
+  barre collante (le bouton du haut disparaît). Les champs de référentiel des actions, la récompense
+  et l'objet requis passent par `ChampCatalogue` (`useController` sous un `FormProvider`) : items
+  avec vignette, monstres/recettes/cartes/boss/quêtes avec recherche — **la valeur reste un entier,
+  le payload ne change pas**. ⚠️ Dupliquer une quête VIDE le PNJ de chaque séquence : un PNJ ne
+  porte qu'une quête (`syncPnjQuestLinks`), la copie volerait sinon ceux de l'original.
+- **Interactions** et **Donjon Maker** : rail catalogue (recherche, filtres par type / non posées /
+  inactives / sans salle), URL, Supprimer dans la fiche, barre collante. Interactions : vignettes
+  (`vignette` de la liste = image vue sur la carte, même règle que `CarteCarreauRepository`),
+  Dupliquer (fiche + lignes + conditions, posée nulle part), lignes de coffre avec recherche d'item.
+  Pas de Dupliquer pour un donjon, volontairement : la copie partagerait les cartes de ses salles.
+- **Map Maker** : « Créer une carte » ne recharge plus la page sur Entrée, toaste, relit la liste et
+  ouvre la carte créée ; « Sauvegarder » toaste succès/échec et se désactive pendant l'envoi ;
+  l'outil armé est décrit et surligné ; « Modifications non sauvegardées » (photo des cases au
+  chargement, garde au changement de carte et à la fermeture d'onglet) ; carte cherchable, dans
+  l'URL, liens vers le Décor et l'atlas.
+- **Artisanat (recettes)** : produit et ingrédients par `SelecteurItem` (au lieu de famille + nom),
+  une recette neuve prend le nom de son produit, barre collante.
+- **Équipements** : Dupliquer (l'image reste celle de l'original tant qu'aucune autre n'est envoyée),
+  URL, titre selon le mode (« Création d'équipement » s'affichait en édition), barre collante.
+- **ShopMaker** : « + Ajouter un article » cherche avec vignette ; les chemins d'image passent par
+  `itemImage()`.
+- **Succès, Reliques/Collections, Chantiers/Bons, Boutique** : Dupliquer (`copierFicheCodee` : code
+  `…_copie`, nom « (copie) », statut brouillon, compteurs de partie retirés) + barre collante.
+- **Joueurs, Statistiques, Journal, Économie, Monde, Décor, Item Maker** : écrans récents et
+  cohérents, inchangés (ils profitent du catalogue enrichi : recherche sans accents, compteur).
+
+### 46.3 Contrats d'API ajoutés
+
+- `POST /api/monstre/create` et `/api/pnj/create` répondent `{"id"}` au lieu de `"ok"` (seul
+  l'admin les appelle) ; `/pnj/create` avec un id inconnu répond 400 au lieu d'une erreur PHP.
+  Test : `MonstrePnjCreateApiFunctionalTest`.
+- `/api/interaction/editor/list` porte `vignette`. Test :
+  `InteractionEditorApiFunctionalTest::testLaListeDonneLaVignetteVueSurLaCarte`.
+
+## 47. Passages posés par paires (Map Maker + atlas) — 28/11/2026
+
+**Problème.** Un passage (wrap) se posait case par case dans le Map Maker. Il fallait choisir
+la case d'arrivée par son **id** dans une liste déroulante, puis refaire la même chose dans
+l'autre sens sur l'autre carte. Entre les deux, l'atlas signalait un aller simple. L'atlas
+savait créer une carte neuve déjà reliée (`prolonger`), mais pas coudre deux cartes
+existantes.
+
+**Principe.** `PassageEditorService` est l'UNIQUE point de pose et de retrait **par paire**.
+Chaque opération tient en une transaction. La règle du retour est celle de l'atlas
+(`MondeLayout::qualifierPassages`) : le retour d'un passage est le passage posé SUR sa case
+d'arrivée, s'il ramène vers la carte de départ. Le jeu dépose le joueur sur une case libre À
+CÔTÉ de la case visée (`MapService::getPositionAfterMapChange`), d'où des paires qui se visent
+l'une l'autre sans rebond.
+
+| Opération | Endpoint (`/api/admin/monde/passage/…`, ROLE_ADMIN) | Effet |
+|---|---|---|
+| `relier(departId, arriveeId, retour = true)` | `relier` | `depart` → `arrivee`, et l'inverse sauf `retour: false` |
+| `relierCartes(carteId, direction, voisineId)` | `relier-cartes` | frontière entre deux cartes EXISTANTES |
+| `creerRetour(caseId)` | `retour` | la case d'arrivée d'un aller simple devient le retour |
+| `delier(caseId)` | `delier` | retire le passage ET son retour |
+
+Toutes les réponses ont la forme `{poses, retires, message}`. `poses` et `retires` sont des
+cases au format de `getAllCasesOfMap` (`carteCarreauId`, `carteId`, `isWrap`, `isUsable`,
+`targetMapId`, `targetWrap`…). En cas de refus : 400 `{"message"}`. Une direction inconnue
+donne 422.
+
+**Règles.**
+- **Remplacer efface l'ancien retour.** Relier ailleurs une case qui était déjà un passage
+  efface le passage qui lui répondait (il est listé dans `retires`). Sans ça, déplacer une
+  porte laisserait un aller simple fantôme vers l'ancienne case.
+- **Case refusée si elle est occupée** (PNJ, interaction, boss, monstre) : le message dit de
+  passer la gomme d'abord. Une collision n'empêche pas la pose (le passage se franchit).
+- **Condition gardée.** Le `wrap` (condition de niveau, boss…) d'une case déjà passage est
+  conservé, sinon c'est `GameContent::DEFAULT_WRAP_ID`. Le même travers existait dans
+  `MapCaseEditorService` : retoucher une case-passage (une collision, par exemple)
+  remplaçait sa condition par celle par défaut. Corrigé.
+- **Une case déliée redevient foulable**, comme avec la gomme.
+- **`relierCartes`** choisit les cases comme `prolonger` : au plus près du milieu du bord, coins
+  exclus, et en face à la même position relative sur le bord opposé (même si les tailles
+  diffèrent). `caseDeFrontiere` est partagée avec `MondeEditorService::prolonger`. Refusé si :
+  - une salle de donjon est en jeu ;
+  - l'une des deux cartes a déjà une frontière de ce côté ;
+  - la place est prise par une autre carte de la grille ;
+  - la voisine est déjà placée ailleurs dans la même région (l'atlas deviendrait
+    contradictoire).
+
+**Map Maker : outil « Relier par un passage »** (`components/passage/PassageForm`). Il remplace
+`WrapForm`, qui reste importé par le `MapCreatorPage` mort.
+1. On clique la case de départ, marquée en or (`map-maker-depart`).
+2. La carte d'arrivée est **proposée** : celle où mène déjà une frontière de ce côté, sinon
+   la voisine posée à cette place sur l'atlas (`carteVoisine`).
+3. Sa **case d'en face** est pré-choisie sur une mini-carte cliquable (`caseEnFace`), qui
+   montre les passages, les collisions et les cases occupées.
+4. « Relier » écrit la paire tout de suite, **sans sauvegarder la carte**.
+
+L'éditeur recolle alors les cases touchées (`patchCases` / `appliquerPatch`) dans le state
+ET dans la photo de référence : rien ne compte comme « non sauvegardé », et une retouche
+locale en cours n'est pas écrasée (seuls les champs du passage sont repris). Recliquer un
+passage existant dit où il mène et propose « Ouvrir cette carte » / « Retirer le passage ».
+Les fonctions de `passageModele.js` ne font que SUGGÉRER ; le serveur tranche.
+
+**Atlas (fiche d'une carte et vue d'ensemble).**
+- Chaque passage a « Retirer », plus « Créer le retour » s'il est en aller simple. Les
+  « Arrivées sans retour » ont aussi « Créer le retour ».
+- Nouvelle section « Relier à une carte existante » (`directionsACoudre`) :
+  - une voisine de grille sans passage entre les deux se relie d'un clic ;
+  - sinon on choisit le côté, puis la carte.
+- Les alertes « aller simple » de la vue d'ensemble ont un bouton de réparation.
+- L'atlas est relu après chaque action, puisque la géographie se déduit des passages.
+
+Au passage : `.main-administration-page input[hidden]` est remis en `display: none`. La règle
+`display: block` des champs de l'admin rendait visible le champ fichier natif de « Déposer le
+fond ».
+
+Tests : `PassageEditorApiFunctionalTest` (cartes créées puis supprimées) et
+`passage/passageModele.test.js`.
+
+## 48. Biomes : Désert, Volcan, Forêt profonde, Marais — 29/11/2026
+
+Quatre tilesets de biome, déclinés d'« Extérieur » (id 2) : **101 Désert**, **102 Volcan**,
+**103 Forêt profonde**, **104 Marais**, au choix du tileset dans l'éditeur de décor. Aperçu :
+`docs/biomes/apercu.png` (quatre scènes peintes avec le moteur de l'éditeur).
+
+Chaque biome a deux étages :
+
+1. **Planches A1 → C recolorées** (`<planche>-<biome>.png`) : sol, eau, murs, toits, objets
+   d'« Extérieur », tuiles AUX MÊMES PLACES — les passages du source restent vrais, et une carte
+   peinte en « Extérieur » change d'ambiance en changeant de tileset. Chaque pixel est rangé dans
+   une MATIÈRE d'après sa teinte (herbe/feuillage, eau, neige, sable, bois, pierre, poison) puis
+   transformé par la règle du biome. Les planches de BÂTIMENTS (A3, A4, C) ont leurs propres
+   règles (`bati`) : un bleu y est un toit, pas de l'eau. Volcan : **l'eau devient lave**.
+2. **Planche d'objets du biome** (emplacement **E**, `Biome_<biome>_E.png`) : un vrai paysage
+   neuf, pas une recoloration. Deux sources :
+   - objets REPRIS des planches du jeu et recolorés pour le biome : maisons de ville jaunies aux
+     toits de tuiles cuites, ruines « harpie » en grès (désert) ou en obsidienne à gemmes rouges
+     (volcan), tente, palmiers, colonnes, statues, squelettes, arbres calcinés ou morts, grand
+     arbre sacré, lianes, pontons, nénuphars… (morceaux des bâtiments voisins effacés au pixel) ;
+   - objets DESSINÉS par code (`scripts/biomes/dessin.py`, volumes ombrés, lumière en haut à
+     gauche, contour, ombre portée comme les RTP) : saguaros, cactus tonneaux, figuiers de
+     Barbarie, rochers (grès, obsidienne, basalte, moussus, de marais), cheminées volcaniques
+     fumantes, fissures de lave, roseaux et massettes, rides de sable, lucioles, bulles de gaz.
+     Pas de champignons dessinés : essayés, ils juraient avec le style (pied lisse en
+     « sucette », chapeau plat) — la forêt et le marais gardent les touffes des planches RTP.
+
+   Passages de E : `Biome_<biome>_E.passages.json`, écrits par le script — rangée du bas d'un
+   objet bloquante (0x0f), rangées supérieures « étoile » (0x10, bloquante aussi ici, §45.3),
+   objets au sol (fissures, rides, ossements, lucioles, nénuphars) traversables.
+   `Biome_<biome>_E.objets.json` liste chaque objet et sa place (clé stable).
+
+**Outils** :
+- `python3 scripts/generer-biomes.py [biome…]` (Python pur) ; le catalogue est
+  `scripts/biomes/catalogue.py` (règles + liste d'objets), le dessin `scripts/biomes/dessin.py`.
+- `php bin/console app:tileset:deriver 2 <id> "<nom>" <biome> --planche E=Biome_<biome>_E` →
+  `TilesetService::deriver` : drapeaux et mode du source, planches suffixées quand elles
+  existent, emplacement E remplacé avec ses passages (seuls B–E se remplacent).
+- Ids à partir de **101** : les ids bas sont ceux du projet RPG Maker, qu'un réimport réécrirait.
+- Ajouter un biome = une entrée dans `BIOMES` + sa liste d'objets, relancer script + commande,
+  puis `./scripts/content-dump.sh`. ⚠️ Ajouter/retirer un objet DÉCALE ceux qui suivent sur la
+  planche E : un décor déjà peint avec ce biome changerait d'objets. Ajouter en FIN de liste.
+- ⚠️ L'éditeur garde les planches 1 h en cache navigateur (`max-age=3600`) : après une
+  régénération, recharger en vidant le cache.
+
+**Limites** : D reste le portail partagé. Les transitions entre deux sols se font comme dans
+« Extérieur » (couche du dessus). Les planches sont dérivées des RTP de RPG Maker MV et des
+planches déjà importées : même licence que les originales utilisées par le jeu.
+
+Test : `TilesetDeriverTest`.
