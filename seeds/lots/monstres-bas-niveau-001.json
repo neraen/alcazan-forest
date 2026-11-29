@@ -1,0 +1,50 @@
+[
+  {
+    "name": "Rat des champs",
+    "skin": "bas-niveau-rat-des-champs-v1",
+    "puissance": 4,
+    "max_life": 80,
+    "armure": 0,
+    "temps_repop": 30,
+    "objet_id": 42,
+    "objet": "Fromage de caravane",
+    "taux_drop": 35,
+    "id": 35
+  },
+  {
+    "name": "Slime vert",
+    "skin": "bas-niveau-slime-vert-v1",
+    "puissance": 6,
+    "max_life": 110,
+    "armure": 0,
+    "temps_repop": 30,
+    "objet_id": 123,
+    "objet": "Gelée d’émeraude vive",
+    "taux_drop": 20,
+    "id": 36
+  },
+  {
+    "name": "Jeune sanglier",
+    "skin": "bas-niveau-jeune-sanglier-v1",
+    "puissance": 10,
+    "max_life": 180,
+    "armure": 0,
+    "temps_repop": 30,
+    "objet_id": 9,
+    "objet": "Peau de bête coriace",
+    "taux_drop": 35,
+    "id": 37
+  },
+  {
+    "name": "Petit gobelin",
+    "skin": "bas-niveau-petit-gobelin-v1",
+    "puissance": 14,
+    "max_life": 250,
+    "armure": 0,
+    "temps_repop": 30,
+    "objet_id": 48,
+    "objet": "Pain de route",
+    "taux_drop": 40,
+    "id": 38
+  }
+]

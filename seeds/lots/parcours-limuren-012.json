@@ -1,0 +1,140 @@
+{
+    "quetes": [
+        {
+            "id": 1,
+            "name": "La sève noire"
+        },
+        {
+            "id": 2,
+            "name": "Ce que la forêt veut bien donner"
+        },
+        {
+            "id": 5,
+            "name": "Des racines et Dezelle"
+        },
+        {
+            "id": 10,
+            "name": "Rien ne se forge tout seul"
+        },
+        {
+            "id": 11,
+            "name": "Les graines prennent la route"
+        },
+        {
+            "id": 12,
+            "name": "De quoi tenir la route"
+        },
+        {
+            "id": 15,
+            "name": "Le bois garde la trace"
+        },
+        {
+            "id": 16,
+            "name": "Ce que charrie l’Auberlême"
+        }
+    ],
+    "pnj": [
+        13,
+        14,
+        15,
+        16
+    ],
+    "relais": {
+        "silas": 19,
+        "orrin": 20
+    },
+    "monstres": [
+        31,
+        32,
+        33,
+        34
+    ],
+    "panoplies": {
+        "1": [
+            2,
+            72,
+            73,
+            74,
+            75,
+            76
+        ],
+        "2": [
+            24,
+            77,
+            78,
+            79,
+            80,
+            81
+        ],
+        "3": [
+            25,
+            82,
+            83,
+            84,
+            85,
+            86
+        ],
+        "4": [
+            26,
+            87,
+            88,
+            89,
+            90,
+            91
+        ]
+    },
+    "recettes": {
+        "5": 90,
+        "6": 91,
+        "7": 92,
+        "8": 93,
+        "9": 94,
+        "10": 95,
+        "11": 96
+    },
+    "objets": {
+        "fiole": 220,
+        "glande": 221,
+        "preuve": 222,
+        "colis": 223,
+        "kit": 224,
+        "necessaire": 225,
+        "ecorce": 228,
+        "eau": 229
+    },
+    "etapes": [
+        {
+            "quete_id": 1,
+            "n": 12
+        },
+        {
+            "quete_id": 2,
+            "n": 3
+        },
+        {
+            "quete_id": 5,
+            "n": 12
+        },
+        {
+            "quete_id": 10,
+            "n": 5
+        },
+        {
+            "quete_id": 11,
+            "n": 2
+        },
+        {
+            "quete_id": 12,
+            "n": 4
+        },
+        {
+            "quete_id": 15,
+            "n": 3
+        },
+        {
+            "quete_id": 16,
+            "n": 5
+        }
+    ],
+    "mode": "appliqué"
+}

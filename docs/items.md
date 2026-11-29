@@ -8,7 +8,7 @@ permettent de retrouver les créations même si les identifiants changent ultér
 ## Règles pour les prochains lots
 
 - Inspecter les images et nommer chaque objet d'après son visuel.
-- Dédupliquer les variantes avec/sans fond d'une même icône ; conserver une image originale transparente.
+- Dédupliquer les variantes avec/sans fond d’une même icône. Pour les équipements, consigne du 25/11/2026 : toujours choisir `background` lorsqu’il est fourni ; sinon conserver le PNG fourni.
 - Contrôler le manifeste et les objets existants avant import pour éviter les doublons.
 - Créer les monstres et leurs liens de butin ; compléter aussi [monstre.md](monstre.md).
 - Sauvegarder avant modification de la base, importer en transaction, vérifier les liens et images,
@@ -459,3 +459,30 @@ est mis à jour : aucun changement de niveau, prix, recette ou drop.
 Les quatre progressions de récolte sont désormais entièrement illustrées.
 Prompts et associations : `seeds/lots/peaux-minerais-images-006.json`.
 Originaux : `output/imagegen/peaux-minerais-v1/`.
+
+## Lot equipement-001 — 22 packs d’équipements
+
+Import local du 25 novembre 2026 : **883 équipements créés**, 32 visuels réutilisés
+pour des objets existants, 50 doublons exacts ignorés. Les 915 illustrations uniques
+sont associées à un emplacement et à une classe principale de conception.
+
+[Catalogue et règles de répartition](EQUIPEMENTS_LOT_001.md) ·
+[Manifeste complet, provenance SHA-256 et IDs](../seeds/lots/equipement-001.json) ·
+[Licence fournie avec les grimoires](../alcazan-front-prod/public/img/equipement/equip-001-books-license.txt).
+Les autres archives ne fournissent pas de fichier de licence dans les éléments inspectés.
+
+Les six anciennes illustrations désignées ont été remplacées puis retirées.
+Aucun équipement existant ni objet possédé n’a été supprimé. Statistiques historiques conservées.
+Les nouveaux objets sont dans le catalogue admin, sans ajout de distribution ; ce lot
+ne crée donc pas de monstres ni de butins. Les prix affichés sont un premier barème
+de catalogue, à valider avec leur future distribution.
+
+### Révision equipement-001, 26 novembre 2026
+
+851 répartitions revues sur les 883 nouveaux équipements ; 210 comportent de la chance.
+Arcs et arbalètes ont des identités distinctes ; les armes, protections et bijoux
+proposent des compromis entre puissance, régularité, endurance et chance. Les budgets
+et l’armure restent inchangés. Les statistiques et descriptions du manifeste principal
+sont actualisées ; le [plan v2](../seeds/lots/equipement-001-equilibrage-v2.json) conserve
+l’avant/après. Aucune distribution ni formule de combat ajoutée. Depuis le 26/11/2026, la chance agit sur les critiques et le butin via
+`ChanceConfig` et `ChanceService` (voir DOCUMENTATION.md).

@@ -548,3 +548,20 @@ Créature fouisseuse segmentée dont la carapace protège un corps aux nombreux 
 | Segment épineux du rampant | 155 | 30 % |
 | Coquille tachetée du terrier | 156 | 25 % |
 | Plaque cloutée du rampant | 163 | 35 % |
+
+
+## Lot monstres-bas-niveau-001 — 27 novembre 2026
+
+Quatre monstres créés en base locale, portraits dédiés installés, non placés sur les cartes.
+Puissances alignées sur le parcours débutant (4–14), armure 0, réapparition 30 s.
+Un objet par butin réussi, sans métier requis ; taux de base avant bonus de chance.
+La gelée, vendue plus cher (9 or), tombe moins souvent. Équilibrage initial à éprouver en jeu.
+
+[Manifeste](../seeds/lots/monstres-bas-niveau-001.json) · [Prompts](../output/imagegen/monstres-bas-niveau-v1/prompts.json)
+
+| ID | Monstre | Puissance | PV | Butin existant | Taux |
+|---|---|---|---|---|---|
+| 35 | Rat des champs | 4 | 80 | Fromage de caravane (#42) | 35 % |
+| 36 | Slime vert | 6 | 110 | Gelée d’émeraude vive (#123) | 20 % |
+| 37 | Jeune sanglier | 10 | 180 | Peau de bête coriace (#9) | 35 % |
+| 38 | Petit gobelin | 14 | 250 | Pain de route (#48) | 40 % |
